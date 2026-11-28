@@ -913,6 +913,34 @@ describe('Adaflow Reconciliation Service', () => {
       expect(linked?.linkedAdaflowId).toBe(134525);
       expect(linked?.reconciliationMethod).toBe('user_approved_suggestion');
       expect(linked?.matchScore).toBe(95);
+
+      // Re-linking without matchScore clears old matchScore
+      await linkPaymentToNfse({
+        provider: 'asaas',
+        recordKey: 'asaas_932162415',
+        nfseNumber: 'Nº 79',
+        adaflowNfseId: 134526,
+        method: 'manual_link',
+        dbInstance: db,
+      });
+
+      const relinked = await db.payments.get(['asaas', 'asaas_932162415']);
+      expect(relinked?.linkedNfseNumber).toBe('Nº 79');
+      expect(relinked?.matchScore).toBeUndefined();
+    });
+
+    it('throws error when payment is not found in Dexie during link', async () => {
+      const db = createDatabase('test_db_link_not_found');
+      await expect(
+        linkPaymentToNfse({
+          provider: 'asaas',
+          recordKey: 'non_existent_payment',
+          nfseNumber: 'Nº 99',
+          adaflowNfseId: 99999,
+          method: 'manual_link',
+          dbInstance: db,
+        }),
+      ).rejects.toThrow('Payment [asaas, non_existent_payment] not found');
     });
 
     it('unlinks payment reverting to nao_declarado and clearing metadata', async () => {
@@ -934,6 +962,8 @@ describe('Adaflow Reconciliation Service', () => {
         linkedNfseNumber: 'Nº 78',
         linkedAdaflowId: 134525,
         reconciliationMethod: 'manual_link',
+        reconciledAt: '2026-11-20T10:00:00Z',
+        matchScore: 95,
         lastObservedAt: new Date().toISOString(),
         manualDeclaredAt: new Date().toISOString(),
       });
@@ -949,6 +979,8 @@ describe('Adaflow Reconciliation Service', () => {
       expect(unlinked?.linkedNfseNumber).toBeUndefined();
       expect(unlinked?.linkedAdaflowId).toBeUndefined();
       expect(unlinked?.reconciliationMethod).toBeUndefined();
+      expect(unlinked?.reconciledAt).toBeUndefined();
+      expect(unlinked?.matchScore).toBeUndefined();
     });
   });
 });

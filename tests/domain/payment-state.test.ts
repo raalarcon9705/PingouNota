@@ -175,6 +175,34 @@ describe('Payment State and Declaration Rules', () => {
     expect(reconciled.lastObservedAt).toBe('2026-11-19T12:00:00Z');
   });
 
+  it('preserves reconciliation audit fields when re-observing an already linked payment', () => {
+    const existing = createSamplePayment({
+      declarationState: 'marcado_localmente',
+      linkedNfseNumber: 'Nº 78',
+      linkedAdaflowId: 134525,
+      reconciliationMethod: 'user_approved_suggestion',
+      reconciledAt: '2026-11-20T10:00:00Z',
+      matchScore: 95,
+    });
+
+    const observedUpdate: Partial<Payment> = {
+      payerName: 'Cliente Re-observado Ltda',
+      amountCents: 150000,
+      sourceStatus: 'Recebido',
+      lastObservedAt: '2026-11-28T12:00:00Z',
+    };
+
+    const reconciled = reconcilePaymentObservation(existing, observedUpdate);
+
+    expect(reconciled.linkedNfseNumber).toBe('Nº 78');
+    expect(reconciled.linkedAdaflowId).toBe(134525);
+    expect(reconciled.reconciliationMethod).toBe('user_approved_suggestion');
+    expect(reconciled.reconciledAt).toBe('2026-11-20T10:00:00Z');
+    expect(reconciled.matchScore).toBe(95);
+    expect(reconciled.payerName).toBe('Cliente Re-observado Ltda');
+    expect(reconciled.lastObservedAt).toBe('2026-11-28T12:00:00Z');
+  });
+
   it('reversal after declaration sets flag for review', () => {
     // Case 1: Locally marked payment observed as reversed
     const markedPayment = createSamplePayment({

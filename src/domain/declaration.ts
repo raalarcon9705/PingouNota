@@ -144,5 +144,10 @@ export function reconcilePaymentObservation(
     reversalFlaggedForReview,
     linkedNfseOperationId:
       existing.linkedNfseOperationId ?? observed.linkedNfseOperationId ?? null,
+    linkedNfseNumber: existing.linkedNfseNumber,
+    linkedAdaflowId: existing.linkedAdaflowId,
+    reconciliationMethod: existing.reconciliationMethod,
+    reconciledAt: existing.reconciledAt,
+    matchScore: existing.matchScore,
   };
 }

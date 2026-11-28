@@ -740,6 +740,8 @@ export async function linkPaymentToNfse(params: LinkPaymentToNfseParams): Promis
     payment.reconciledAt = new Date().toISOString();
     if (params.matchScore !== undefined) {
       payment.matchScore = params.matchScore;
+    } else {
+      delete payment.matchScore;
     }
     await targetDb.payments.put(payment);
   });
