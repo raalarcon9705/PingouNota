@@ -233,8 +233,16 @@ export async function fetchAsaasPaymentById(
   const cleanId = paymentId.replace(/\D/g, '');
   if (!cleanId) return null;
 
+  const isExtension =
+    typeof window !== 'undefined' &&
+    window.location?.origin &&
+    window.location.origin.startsWith('chrome-extension:');
+
   const origin =
-    typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
+    typeof window !== 'undefined' &&
+    window.location?.origin &&
+    window.location.origin !== 'null' &&
+    !isExtension
       ? window.location.origin
       : 'https://www.asaas.com';
 
@@ -245,7 +253,7 @@ export async function fetchAsaasPaymentById(
       accept: '*/*',
       'x-requested-with': 'XMLHttpRequest',
     },
-    credentials: 'same-origin',
+    credentials: 'include',
   });
 
   if (!res.ok) {

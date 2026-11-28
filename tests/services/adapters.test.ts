@@ -414,7 +414,7 @@ describe('Asaas Adapters & Authenticated Fetch Strategy', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       const [calledUrl, calledInit] = fetchMock.mock.calls[0] as [string, RequestInit];
       expect(calledUrl).toContain('/paymentList/loadTableContent?id=932162415');
-      expect(calledInit.credentials).toBe('same-origin');
+      expect(calledInit.credentials).toBe('include');
       expect(calledInit.headers).toEqual({
         accept: '*/*',
         'x-requested-with': 'XMLHttpRequest',

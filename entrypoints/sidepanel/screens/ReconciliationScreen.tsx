@@ -206,6 +206,10 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
     return candidates.filter((c) => c.suggestedPayment !== null);
   }, [candidates]);
 
+  const safeSuggestions = useMemo(() => {
+    return suggestions.filter((c) => !c.hasConflict && c.suggestedPayment !== null);
+  }, [suggestions]);
+
   const pendentes = useMemo(() => {
     return candidates.filter((c) => c.suggestedPayment === null);
   }, [candidates]);
@@ -268,22 +272,26 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
   };
 
   const handleBatchApprove = async () => {
-    if (suggestions.length === 0) return;
+    if (safeSuggestions.length === 0) return;
     setActionError(null);
     setIsApprovingBatch(true);
     try {
-      for (const item of suggestions) {
-        if (item.suggestedPayment) {
-          await linkPaymentToNfse({
-            provider: item.suggestedPayment.provider,
-            recordKey: item.suggestedPayment.recordKey,
-            nfseNumber: item.declaration.nfseNumber,
-            adaflowNfseId: item.declaration.adaflowNfseId,
-            method: 'user_approved_suggestion',
-            matchScore: item.matchScore,
-            dbInstance: targetDb,
-          });
-        }
+      const approvedKeys = new Set<string>();
+      for (const item of safeSuggestions) {
+        if (!item.suggestedPayment) continue;
+        const key = item.suggestedPayment.recordKey;
+        if (approvedKeys.has(key)) continue;
+        approvedKeys.add(key);
+
+        await linkPaymentToNfse({
+          provider: item.suggestedPayment.provider,
+          recordKey: item.suggestedPayment.recordKey,
+          nfseNumber: item.declaration.nfseNumber,
+          adaflowNfseId: item.declaration.adaflowNfseId,
+          method: 'user_approved_suggestion',
+          matchScore: item.matchScore,
+          dbInstance: targetDb,
+        });
       }
     } catch (err) {
       console.error('[PingouNota:ReconciliationScreen] Falha ao aprovar em lote:', err);
@@ -490,7 +498,7 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
             aria-labelledby="tab-sugestoes"
             className="reconciliation-tabpanel"
           >
-            {suggestions.length > 0 && (
+            {safeSuggestions.length > 0 && (
               <div className="reconciliation-batch-bar">
                 <button
                   type="button"
@@ -499,8 +507,10 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
                   disabled={isApprovingBatch}
                 >
                   {isApprovingBatch
-                    ? 'Aprovando todas...'
-                    : `Aprovar Todas as Sugestões (${suggestions.length})`}
+                    ? 'Aprovando sugestões...'
+                    : safeSuggestions.length < suggestions.length
+                      ? `Aprovar Sugestões Seguras (${safeSuggestions.length})`
+                      : `Aprovar Todas as Sugestões (${safeSuggestions.length})`}
                 </button>
               </div>
             )}

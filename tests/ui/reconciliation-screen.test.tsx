@@ -10,7 +10,9 @@ describe('ReconciliationScreen View', () => {
     const db = createDatabase('test_recon_screen_tabs');
     render(<ReconciliationScreen dbInstance={db} />);
 
-    expect(screen.getByRole('tab', { name: /sugestões/i })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /sugestões/i })).toBeInTheDocument();
+    });
     expect(screen.getByRole('tab', { name: /pendentes/i })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /conciliados/i })).toBeInTheDocument();
 
@@ -21,7 +23,9 @@ describe('ReconciliationScreen View', () => {
   it('renders reconciliation KPI summary header', async () => {
     const db = createDatabase('test_recon_screen_kpi');
     render(<ReconciliationScreen dbInstance={db} />);
-    expect(screen.getByTestId('reconciliation-header')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByTestId('reconciliation-header')).toBeInTheDocument();
+    });
     expect(within(screen.getByTestId('reconciliation-header')).getByText(/conciliados/i)).toBeInTheDocument();
   });
 

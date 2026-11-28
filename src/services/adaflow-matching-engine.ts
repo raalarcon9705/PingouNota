@@ -113,7 +113,7 @@ export function calculateMatchScore(
 
   // 3. Date proximity (+10 to +30)
   const declDate = parseBrDate(decl.date);
-  const payDate = parseBrDate(payment.paymentDate || payment.lastObservedAt);
+  const payDate = payment.paymentDate ? parseBrDate(payment.paymentDate) : null;
   if (declDate && payDate) {
     const diffMs = Math.abs(declDate.getTime() - payDate.getTime());
     const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
