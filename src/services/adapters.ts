@@ -229,6 +229,7 @@ export async function fetchAsaasPaymentById(
   paymentId: string,
   fetchFn: typeof fetch = typeof fetch !== 'undefined' ? fetch : globalThis.fetch,
 ): Promise<ObservedPayment | null> {
+  if (!paymentId || typeof paymentId !== 'string') return null;
   const cleanId = paymentId.replace(/\D/g, '');
   if (!cleanId) return null;
 
@@ -251,7 +252,7 @@ export async function fetchAsaasPaymentById(
     throw new Error(`Asaas on-demand fetch returned HTTP ${res.status}`);
   }
 
-  let data: any;
+  let data: { success?: boolean; content?: unknown } | null = null;
   try {
     data = await res.json();
   } catch {
