@@ -51,30 +51,12 @@ export default defineContentScript({
       const scanId = ack?.scanId || crypto.randomUUID();
 
       let result: ParseResult;
-      let usedFetch = false;
 
       try {
         result = await fetchHuskyPayments(1, 8);
-        usedFetch = true;
       } catch (fetchErr) {
         console.warn?.('[PingouNota] Authenticated fetch failed, falling back to DOM parsing:', fetchErr);
         result = huskyAdapter.parse(document);
-        const allPayments = result.payments;
-        console.info(
-          `[PingouNota:Husky] 🔍 Escaneando transferências... Página 1: ${allPayments.length} encontradas (Total acumulado: ${allPayments.length} de ${allPayments.length})`,
-        );
-        console.groupCollapsed(`[PingouNota:Husky] 📋 Transferências sincronizadas (${allPayments.length} pagamentos)`);
-        console.table(
-          allPayments.map((p) => ({
-            ID: p.sourcePaymentId,
-            Pagador: p.payerName,
-            Valor: (p.amountCents || 0) / 100,
-            Moeda: p.currency,
-            Estado: p.paymentState,
-            Status: p.sourceStatus,
-          })),
-        );
-        console.groupEnd();
       }
 
       const observedMsg: ExtensionMessage = {
@@ -86,14 +68,13 @@ export default defineContentScript({
 
       await browser.runtime.sendMessage(observedMsg).catch(() => {});
 
-      // Continue to next page if supported and user hasn't interacted
-      if (!usedFetch) {
-        const pagination = huskyAdapter.nextPage(document);
-        if (pagination.kind === 'next' && !userInteracted) {
-          const nextHref = pagination.href;
-          if (huskyAdapter.isSupportedRoute(nextHref)) {
-            window.location.href = nextHref;
-          }
+      // When fetch completes all pages in memory, result.pagination.kind is 'end'.
+      // If fetch fails and falls back to DOM scanning, or if pagination indicates a next page,
+      // advance to next page if supported and user hasn't interacted.
+      if (result.pagination.kind === 'next' && !userInteracted) {
+        const nextHref = result.pagination.href;
+        if (huskyAdapter.isSupportedRoute(nextHref)) {
+          window.location.href = nextHref;
         }
       }
     } catch (err) {

@@ -430,8 +430,8 @@ export async function fetchHuskyPayments(
         break;
       }
 
-      // Safeguard against infinite loop if page contents don't change
-      if (pageResult.payments.length > 0 && accumulatedPayments.length === beforeCount) {
+      // Safeguard against infinite loop if page contents don't change or empty page returned
+      if (pageResult.payments.length === 0 || accumulatedPayments.length === beforeCount) {
         break;
       }
 
