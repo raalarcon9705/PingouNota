@@ -1,8 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
+import type { Payment } from '../../../src/domain/payment';
 import type {
   AdaflowSyncState,
   ReconciliationAuditRecord,
 } from '../../../src/services/adaflow-reconciliation';
+import { formatCurrencyPtBr } from './SuggestionPairCard';
 
 export interface ReconciliationCardProps {
   syncState?: AdaflowSyncState | null;
@@ -10,6 +12,14 @@ export interface ReconciliationCardProps {
   onRefresh?: () => void;
   onManualMarkPayment?: (paymentId: string) => void;
   onDismissAuditWarning?: () => void;
+  unlinkedPayments?: Payment[];
+  onLinkPaymentToNote?: (
+    adaflowNfseId: number,
+    nfseNumber: string | undefined,
+    payment: Payment,
+  ) => Promise<void> | void;
+  onSearchAsaasPayment?: (asaasId: string) => Promise<void> | void;
+  onNavigateReconciliation?: () => void;
 }
 
 export function formatReconciliationTime(isoString?: string): string {
@@ -56,10 +66,17 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
   onRefresh,
   onManualMarkPayment,
   onDismissAuditWarning,
+  unlinkedPayments = [],
+  onLinkPaymentToNote,
+  onSearchAsaasPayment,
+  onNavigateReconciliation,
 }) => {
   const [isExpanded, setIsExpanded] = useState<boolean>(false);
   const [isDismissed, setIsDismissed] = useState<boolean>(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [selectedPayments, setSelectedPayments] = useState<Record<number, string>>({});
+  const [searchingId, setSearchingId] = useState<string | null>(null);
+  const [linkingNoteId, setLinkingNoteId] = useState<number | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -82,6 +99,41 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
 
   const unmatchedCount = audit?.unmatchedCount ?? unmatchedNotes.length;
   const hasManualAction = unmatchedCount > 0 || unmatchedNotes.length > 0;
+
+  const handleSearch = async (asaasId: string) => {
+    if (!onSearchAsaasPayment) return;
+    setSearchingId(asaasId);
+    try {
+      await onSearchAsaasPayment(asaasId);
+    } catch (err) {
+      console.error('[PingouNota:ReconciliationCard] Erro ao buscar cobrança no Asaas:', err);
+    } finally {
+      setSearchingId(null);
+    }
+  };
+
+  const handleLink = async (note: NonNullable<ReconciliationAuditRecord['details']>[number]) => {
+    if (!onLinkPaymentToNote) return;
+    const selectedKey = selectedPayments[note.adaflowNfseId];
+    if (!selectedKey) return;
+    const payment = unlinkedPayments?.find(
+      (p) => p.recordKey === selectedKey || p.sourcePaymentId === selectedKey,
+    );
+    if (!payment) return;
+    setLinkingNoteId(note.adaflowNfseId);
+    try {
+      await onLinkPaymentToNote(note.adaflowNfseId, note.nfseNumber, payment);
+      setSelectedPayments((prev) => {
+        const next = { ...prev };
+        delete next[note.adaflowNfseId];
+        return next;
+      });
+    } catch (err) {
+      console.error('[PingouNota:ReconciliationCard] Erro ao vincular pagamento:', err);
+    } finally {
+      setLinkingNoteId(null);
+    }
+  };
 
   const handleCopy = (
     note: NonNullable<ReconciliationAuditRecord['details']>[number],
@@ -187,6 +239,16 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                   </p>
                 </div>
                 <div className="audit-warning-actions">
+                  {onNavigateReconciliation && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm btn-nav-reconciliation"
+                      onClick={onNavigateReconciliation}
+                      data-testid="navigate-reconciliation-btn"
+                    >
+                      Abrir na Conciliação
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn btn-secondary btn-sm"
@@ -262,7 +324,7 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                           </div>
                         </div>
 
-                        <footer className="unmatched-item-actions">
+                        <footer className="unmatched-item-actions audit-unmatched-actions">
                           <button
                             type="button"
                             className={`btn-copy-sm ${isCopied ? 'btn-copied' : ''}`}
@@ -271,6 +333,22 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                           >
                             {isCopied ? '✓ Copiado!' : 'Copiar ID/Descrição'}
                           </button>
+                          {note.asaasPaymentId &&
+                            note.asaasPaymentId.replace(/\D/g, '').length >= 7 &&
+                            onSearchAsaasPayment && (
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm btn-search-asaas"
+                                onClick={() => handleSearch(note.asaasPaymentId!)}
+                                disabled={searchingId === note.asaasPaymentId}
+                                aria-label={`Buscar cobrança #${note.asaasPaymentId} no Asaas`}
+                                data-testid={`search-asaas-btn-${note.adaflowNfseId}`}
+                              >
+                                {searchingId === note.asaasPaymentId
+                                  ? 'Buscando...'
+                                  : `Buscar cobrança #${note.asaasPaymentId} no Asaas`}
+                              </button>
+                            )}
                           {note.asaasPaymentId && onManualMarkPayment && (
                             <button
                               type="button"
@@ -281,6 +359,65 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                             </button>
                           )}
                         </footer>
+
+                        {onLinkPaymentToNote && (
+                          <div className="audit-unmatched-link-row">
+                            <select
+                              id={`link-select-${note.adaflowNfseId}`}
+                              className="audit-select-payment"
+                              value={selectedPayments[note.adaflowNfseId] || ''}
+                              onChange={(e) =>
+                                setSelectedPayments((prev) => ({
+                                  ...prev,
+                                  [note.adaflowNfseId]: e.target.value,
+                                }))
+                              }
+                              disabled={
+                                linkingNoteId === note.adaflowNfseId ||
+                                !unlinkedPayments?.length
+                              }
+                              aria-label={`Vincular nota ${note.nfseNumber || note.adaflowNfseId} a cobrança`}
+                              data-testid={`select-payment-${note.adaflowNfseId}`}
+                            >
+                              <option value="">
+                                {!unlinkedPayments?.length
+                                  ? 'Nenhuma cobrança não vinculada disponível'
+                                  : 'Selecione uma cobrança...'}
+                              </option>
+                              {unlinkedPayments?.map((p) => {
+                                const labelId = p.sourcePaymentId
+                                  ? `#${p.sourcePaymentId}`
+                                  : p.recordKey;
+                                const payer = p.payerName ? ` - ${p.payerName}` : '';
+                                const amount =
+                                  p.amountCents != null
+                                    ? ` (${formatCurrencyPtBr(p.amountCents)})`
+                                    : '';
+                                return (
+                                  <option key={p.recordKey} value={p.recordKey}>
+                                    {labelId}
+                                    {payer}
+                                    {amount}
+                                  </option>
+                                );
+                              })}
+                            </select>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm btn-link-payment"
+                              onClick={() => handleLink(note)}
+                              disabled={
+                                !selectedPayments[note.adaflowNfseId] ||
+                                linkingNoteId === note.adaflowNfseId
+                              }
+                              data-testid={`link-btn-${note.adaflowNfseId}`}
+                            >
+                              {linkingNoteId === note.adaflowNfseId
+                                ? 'Vinculando...'
+                                : 'Vincular'}
+                            </button>
+                          </div>
+                        )}
                       </article>
                     );
                   })}

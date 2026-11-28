@@ -2316,6 +2316,91 @@ h3 {
   color: var(--system-green);
 }
 
+.btn-nav-reconciliation {
+  white-space: nowrap;
+  font-size: 0.78rem;
+  padding: 4px 10px;
+  min-height: 28px;
+}
+
+.audit-unmatched-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  margin-top: 4px;
+}
+
+.btn-search-asaas {
+  font-size: 0.75rem;
+  padding: 3px 10px;
+  min-height: 26px;
+  border-radius: var(--radius-badge);
+}
+
+.audit-unmatched-link-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--color-separator);
+}
+
+.audit-select-payment {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  border-radius: var(--radius-input);
+  border: 1px solid var(--color-separator);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.audit-select-payment:focus {
+  border-color: var(--color-focus);
+  box-shadow: 0 0 0 2px rgba(0, 122, 255, 0.2);
+}
+
+.audit-select-payment:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  background-color: var(--system-gray6);
+}
+
+.btn-link-payment {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  padding: 4px 12px;
+  min-height: 30px;
+  border-radius: var(--radius-badge);
+}
+
+@media (max-width: 480px) {
+  .audit-warning-actions {
+    flex-wrap: wrap;
+  }
+
+  .audit-unmatched-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .audit-unmatched-link-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .btn-link-payment {
+    width: 100%;
+  }
+}
+
 /* SuggestionPairCard & UnmatchedNoteCard (Apple HIG) */
 .suggestion-pair-card,
 .unmatched-note-card {

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, act } from '@testing-library/react';
 import ReconciliationCard, {
   formatReconciliationTime,
 } from '../../entrypoints/sidepanel/components/ReconciliationCard';
+import type { Payment } from '../../src/domain/payment';
 import type {
   AdaflowSyncState,
   ReconciliationAuditRecord,
@@ -276,5 +277,162 @@ describe('ReconciliationCard (Apple HIG)', () => {
 
     expect(onDismiss).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('audit-warning-box')).not.toBeInTheDocument();
+  });
+
+  it('renders "Abrir na Conciliação" in header and calls onNavigateReconciliation when clicked', () => {
+    const onNavigate = vi.fn();
+    const audit: ReconciliationAuditRecord = {
+      timestamp: new Date().toISOString(),
+      declarationsFound: 1,
+      matchedCount: 0,
+      updatedCount: 0,
+      alreadyDeclaredCount: 0,
+      unmatchedCount: 1,
+      details: [
+        {
+          asaasPaymentId: '89155748',
+          adaflowNfseId: 1066,
+          status: 'not_found',
+          requiresManualAction: true,
+        },
+      ],
+    };
+
+    render(
+      <ReconciliationCard
+        audit={audit}
+        onNavigateReconciliation={onNavigate}
+      />,
+    );
+
+    const navBtn = screen.getByTestId('navigate-reconciliation-btn');
+    expect(navBtn).toBeInTheDocument();
+    expect(navBtn).toHaveTextContent('Abrir na Conciliação');
+
+    fireEvent.click(navBtn);
+    expect(onNavigate).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders on-demand Asaas search button for notes with valid Asaas ID and calls onSearchAsaasPayment', async () => {
+    const onSearch = vi.fn().mockResolvedValue(undefined);
+    const audit: ReconciliationAuditRecord = {
+      timestamp: new Date().toISOString(),
+      declarationsFound: 2,
+      matchedCount: 0,
+      updatedCount: 0,
+      alreadyDeclaredCount: 0,
+      unmatchedCount: 2,
+      details: [
+        {
+          asaasPaymentId: '89155748', // 8 digits (>= 7) -> valid
+          nfseNumber: '66',
+          adaflowNfseId: 1066,
+          status: 'not_found',
+          requiresManualAction: true,
+        },
+        {
+          asaasPaymentId: '89', // 2 digits (< 7) -> invalid/truncated
+          nfseNumber: '67',
+          adaflowNfseId: 1067,
+          status: 'not_found',
+          requiresManualAction: true,
+        },
+      ],
+    };
+
+    render(
+      <ReconciliationCard
+        audit={audit}
+        onSearchAsaasPayment={onSearch}
+      />,
+    );
+
+    // Expand details
+    fireEvent.click(screen.getByTestId('toggle-unmatched-details-btn'));
+
+    const searchBtn = screen.getByRole('button', {
+      name: 'Buscar cobrança #89155748 no Asaas',
+    });
+    expect(searchBtn).toBeInTheDocument();
+    expect(searchBtn).toHaveTextContent('Buscar cobrança #89155748 no Asaas');
+
+    // Truncated ID note should NOT have search button
+    expect(
+      screen.queryByRole('button', {
+        name: /Buscar cobrança #89 no Asaas/,
+      }),
+    ).not.toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(searchBtn);
+    });
+    expect(onSearch).toHaveBeenCalledWith('89155748');
+  });
+
+  it('renders inline combobox with unlinked payments and calls onLinkPaymentToNote when linked', async () => {
+    const onLink = vi.fn().mockResolvedValue(undefined);
+    const unlinkedPayments: Payment[] = [
+      {
+        provider: 'asaas',
+        recordKey: 'pay_rec_1',
+        sourcePaymentId: '89155748',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Empresa Alpha',
+        amountCents: 150000,
+        currency: 'BRL',
+        paymentDate: '2026-11-20',
+        sourceStatus: 'RECEIVED',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: '2026-11-20T10:00:00Z',
+        manualDeclaredAt: null,
+      },
+    ];
+
+    const audit: ReconciliationAuditRecord = {
+      timestamp: new Date().toISOString(),
+      declarationsFound: 1,
+      matchedCount: 0,
+      updatedCount: 0,
+      alreadyDeclaredCount: 0,
+      unmatchedCount: 1,
+      details: [
+        {
+          asaasPaymentId: '89155748',
+          nfseNumber: '66',
+          adaflowNfseId: 1066,
+          status: 'not_found',
+          requiresManualAction: true,
+        },
+      ],
+    };
+
+    render(
+      <ReconciliationCard
+        audit={audit}
+        unlinkedPayments={unlinkedPayments}
+        onLinkPaymentToNote={onLink}
+      />,
+    );
+
+    // Expand details
+    fireEvent.click(screen.getByTestId('toggle-unmatched-details-btn'));
+
+    const select = screen.getByTestId('select-payment-1066') as HTMLSelectElement;
+    expect(select).toBeInTheDocument();
+
+    const linkBtn = screen.getByTestId('link-btn-1066');
+    expect(linkBtn).toBeDisabled();
+
+    // Select the payment
+    fireEvent.change(select, { target: { value: 'pay_rec_1' } });
+    expect(linkBtn).not.toBeDisabled();
+
+    await act(async () => {
+      fireEvent.click(linkBtn);
+    });
+    expect(onLink).toHaveBeenCalledWith(1066, '66', unlinkedPayments[0]);
   });
 });
