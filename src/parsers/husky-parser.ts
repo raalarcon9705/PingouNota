@@ -60,8 +60,15 @@ export function parseHuskyCurrencyAndAmount(rawText: string | null | undefined):
 }
 
 function parsePagination(doc: Document): PaginationResult {
+  const disabledNext = doc.querySelector(
+    'li.h-page-arrow--next.disabled, .h-page-arrow--next.disabled',
+  );
+  if (disabledNext) {
+    return { kind: 'end' };
+  }
+
   const nextBtn = doc.querySelector(
-    '[data-testid="pagination-next"], a.pagination-next, a[rel="next"], .pagination .next a',
+    'li.h-page-arrow--next a, .h-page-arrow--next a, [data-testid="pagination-next"], a.pagination-next, a[rel="next"], .pagination .next a',
   );
 
   if (!nextBtn) {
@@ -84,7 +91,7 @@ function parsePagination(doc: Document): PaginationResult {
 
 export function parseHuskyPayments(document: Document): ParseResult {
   const container = document.querySelector(
-    '[data-testid="transfers-list"], .transfers-container, .husky-transfers-list',
+    'table.send-money-transactions-table, .send-money-transactions__body, [data-testid="transfers-list"], .transfers-container, .husky-transfers-list',
   );
 
   if (!container) {
@@ -106,7 +113,7 @@ export function parseHuskyPayments(document: Document): ParseResult {
 
   const cardElements = Array.from(
     container.querySelectorAll(
-      'article.transfer-card, [data-testid="transfer-card"], .transfer-card, div.transfer-row, div[data-transfer-id]',
+      'tr.send-money-transactions-table__tr, tr[data-payment-id], article.transfer-card, [data-testid="transfer-card"], .transfer-card, div.transfer-row, div[data-transfer-id]',
     ),
   );
 
@@ -115,8 +122,8 @@ export function parseHuskyPayments(document: Document): ParseResult {
 
   cardElements.forEach((card, index) => {
     let sourcePaymentId =
-      card.getAttribute('data-transfer-id')?.trim() ||
       card.getAttribute('data-payment-id')?.trim() ||
+      card.getAttribute('data-transfer-id')?.trim() ||
       null;
 
     if (!sourcePaymentId) {
@@ -124,6 +131,17 @@ export function parseHuskyPayments(document: Document): ParseResult {
       const text = idEl?.textContent?.trim();
       if (text && text !== '-' && text !== '—' && text !== 'N/A') {
         sourcePaymentId = text;
+      }
+    }
+
+    if (!sourcePaymentId) {
+      const linkEl = card.querySelector('a.row-action[href], a[href*="/transferencias/"]');
+      const href = linkEl?.getAttribute('href');
+      if (href) {
+        const match = href.match(/\/transferencias\/(\d+)/);
+        if (match && match[1]) {
+          sourcePaymentId = match[1];
+        }
       }
     }
 
@@ -139,15 +157,51 @@ export function parseHuskyPayments(document: Document): ParseResult {
     const senderEl = card.querySelector(
       '[data-field="sender"] .transfer-sender, .transfer-sender, [data-field="sender"], .sender-name, [data-field="payer"]',
     );
-    const payerName = senderEl?.textContent?.trim() || null;
+    let payerName = senderEl?.textContent?.trim() || null;
+    if (!payerName) {
+      const td3 = card.querySelector('td:nth-child(3)');
+      if (td3) {
+        const clone = td3.cloneNode(true) as Element;
+        clone
+          .querySelectorAll(
+            '.send-money-recurring-invoices__tooltip-container, .tooltip, svg, script, style',
+          )
+          .forEach((el) => el.remove());
+        payerName = clone.textContent?.trim() || null;
+      }
+    }
 
     const dateElem = card.querySelector('[data-field="date"], .transfer-date, .payment-date');
-    const paymentDate = parseDateToIso(dateElem?.textContent?.trim());
+    let paymentDate = parseDateToIso(dateElem?.textContent?.trim());
+    if (!paymentDate) {
+      const td2 = card.querySelector('td:nth-child(2)');
+      if (td2) {
+        paymentDate = parseDateToIso(td2.textContent?.trim());
+      }
+    }
+    if (!paymentDate) {
+      const allTds = Array.from(card.querySelectorAll('td'));
+      for (const td of allTds) {
+        const text = td.textContent?.trim() || '';
+        const match =
+          text.match(/\b\d{4}-\d{2}-\d{2}\b/) || text.match(/\b\d{1,2}\/\d{1,2}\/\d{4}\b/);
+        if (match) {
+          paymentDate = parseDateToIso(match[0]);
+          if (paymentDate) break;
+        }
+      }
+    }
 
-    const amountElem = card.querySelector(
-      '[data-field="amount"] .transfer-amount, .transfer-amount, [data-field="amount"]',
+    const foreignElem = card.querySelector('.send-money-currency__foreign');
+    const localElem = card.querySelector('.send-money-currency__local');
+    const fallbackAmountElem = card.querySelector(
+      '.send-money-currency, [data-field="amount"] .transfer-amount, .transfer-amount, [data-field="amount"]',
     );
-    const { amountCents, currency } = parseHuskyCurrencyAndAmount(amountElem?.textContent?.trim());
+    const amountRaw =
+      foreignElem?.textContent?.trim() ||
+      localElem?.textContent?.trim() ||
+      fallbackAmountElem?.textContent?.trim();
+    const { amountCents, currency } = parseHuskyCurrencyAndAmount(amountRaw);
     if (amountCents === null) {
       warnings.push({
         code: 'missing_amount',
@@ -157,7 +211,7 @@ export function parseHuskyPayments(document: Document): ParseResult {
     }
 
     const statusElem = card.querySelector(
-      '[data-field="status"], .transfer-status, .badge',
+      'td.send-money-transactions-table__row--in-completed, td[class*="send-money-transactions-table__row"], [data-field="status"], .transfer-status, .badge, td:first-child',
     );
     const sourceStatus = statusElem?.textContent?.trim() || '';
     const paymentState = normalizePaymentState(sourceStatus, 'husky');

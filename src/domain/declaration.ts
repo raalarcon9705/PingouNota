@@ -27,13 +27,20 @@ const HUSKY_STATUS_MAP: Record<string, PaymentState> = {
   disponível: 'recebido',
   disponivel: 'recebido',
   arrived: 'recebido',
+  recebida: 'recebido',
+  recebido: 'recebido',
+  completed: 'recebido',
   'a caminho': 'aguardando_recebimento',
   'em processamento': 'aguardando_recebimento',
   'in transit': 'aguardando_recebimento',
   processando: 'aguardando_recebimento',
+  pending: 'aguardando_recebimento',
   cancelado: 'revertido_ou_cancelado',
+  cancelada: 'revertido_ou_cancelado',
   devolvido: 'revertido_ou_cancelado',
+  devolvida: 'revertido_ou_cancelado',
   revertido: 'revertido_ou_cancelado',
+  revertida: 'revertido_ou_cancelado',
 };
 
 export function normalizePaymentState(

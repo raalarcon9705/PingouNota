@@ -1,10 +1,16 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import {
   asaasAdapter,
   fetchAsaasPaymentById,
   fetchAsaasPayments,
+  fetchHuskyPayments,
   getAsaasNextPage,
+  getHuskyNextPage,
+  huskyAdapter,
   isSupportedAsaasRoute,
+  isSupportedHuskyRoute,
 } from '../../src/services/adapters';
 
 function createDocument(html: string): Document {
@@ -420,6 +426,232 @@ describe('Asaas Adapters & Authenticated Fetch Strategy', () => {
         'x-requested-with': 'XMLHttpRequest',
       });
       expect(payment?.sourcePaymentId).toBe('932162415');
+    });
+  });
+
+  describe('Husky Adapters & Multi-Page Fetch Strategy', () => {
+    describe('isSupportedHuskyRoute', () => {
+      it('accepts valid Husky routes including /transferencias', () => {
+        expect(isSupportedHuskyRoute('https://app.husky.io/transferencias')).toBe(true);
+        expect(isSupportedHuskyRoute('https://app.husky.io/transferencias?page=2&items=8')).toBe(true);
+        expect(isSupportedHuskyRoute('https://husky.io/transfers')).toBe(true);
+        expect(isSupportedHuskyRoute('https://app.husky.io/dashboard')).toBe(true);
+        expect(isSupportedHuskyRoute('https://app.husky.io/payments')).toBe(true);
+        expect(isSupportedHuskyRoute('https://app.husky.io/app/transfers')).toBe(true);
+        expect(isSupportedHuskyRoute('/transferencias')).toBe(true);
+        expect(isSupportedHuskyRoute('/transferencias?page=3&items=8')).toBe(true);
+        expect(isSupportedHuskyRoute('/transfers?page=2')).toBe(true);
+      });
+
+      it('rejects unsupported or non-Husky routes', () => {
+        expect(isSupportedHuskyRoute('https://evil.com/transferencias')).toBe(false);
+        expect(isSupportedHuskyRoute('https://app.husky.io/settings')).toBe(false);
+        expect(isSupportedHuskyRoute('/settings')).toBe(false);
+        expect(isSupportedHuskyRoute('')).toBe(false);
+      });
+    });
+
+    describe('getHuskyNextPage', () => {
+      it('extracts next page link from refs/husky/example.html', () => {
+        const exampleHtmlPath = path.resolve(__dirname, '../../refs/husky/example.html');
+        const exampleHtml = fs.readFileSync(exampleHtmlPath, 'utf-8');
+        const doc = createDocument(exampleHtml);
+
+        const nextPage = getHuskyNextPage(doc);
+        expect(nextPage).toEqual({
+          kind: 'next',
+          href: '/transferencias?page=3&items=8',
+        });
+      });
+
+      it('returns end when next arrow is disabled or not present', () => {
+        const disabledHtml = `
+          <ul class="h-pagination">
+            <li class="h-page-arrow h-page-arrow--next disabled">
+              <a href="/transferencias?page=3&items=8">Próxima</a>
+            </li>
+          </ul>
+        `;
+        expect(getHuskyNextPage(createDocument(disabledHtml))).toEqual({ kind: 'end' });
+
+        const noPaginationHtml = '<div>No pagination</div>';
+        expect(getHuskyNextPage(createDocument(noPaginationHtml))).toEqual({ kind: 'end' });
+      });
+
+      it('returns end when next link is not a supported route', () => {
+        const invalidRouteHtml = `
+          <ul class="h-pagination">
+            <li class="h-page-arrow h-page-arrow--next">
+              <a href="https://malicious.com/transferencias?page=2">Próxima</a>
+            </li>
+          </ul>
+        `;
+        expect(getHuskyNextPage(createDocument(invalidRouteHtml))).toEqual({ kind: 'end' });
+      });
+    });
+
+    describe('fetchHuskyPayments', () => {
+      const page1Html = `
+        <table class="send-money-transactions-table">
+          <tbody>
+            <tr class="send-money-transactions-table__tr send-money-transactions-table__tr--in-completed" data-payment-id="2052275">
+              <td class="send-money-transactions-table__row--in-completed">Recebida</td>
+              <td>2026-04-08</td>
+              <td>Modular Teams Co</td>
+              <td class="send-money-currency">
+                <div class="send-money-currency__foreign">USD 3,300.00</div>
+              </td>
+              <td><a class="row-action" href="https://app.husky.io/transferencias/2052275/transacao">Detalhes</a></td>
+            </tr>
+          </tbody>
+        </table>
+        <nav class="h-paginate">
+          <ul class="h-pagination">
+            <li class="h-page-arrow h-page-arrow--next">
+              <a href="/transferencias?page=2&items=8">Próxima</a>
+            </li>
+          </ul>
+        </nav>
+      `;
+
+      const page2Html = `
+        <table class="send-money-transactions-table">
+          <tbody>
+            <tr class="send-money-transactions-table__tr send-money-transactions-table__tr--in-completed" data-payment-id="2019247">
+              <td class="send-money-transactions-table__row--in-completed">Recebida</td>
+              <td>2026-03-06</td>
+              <td>Modular Teams Co</td>
+              <td class="send-money-currency">
+                <div class="send-money-currency__foreign">USD 3,400.00</div>
+              </td>
+              <td><a class="row-action" href="https://app.husky.io/transferencias/2019247/transacao">Detalhes</a></td>
+            </tr>
+          </tbody>
+        </table>
+        <nav class="h-paginate">
+          <ul class="h-pagination">
+            <li class="h-page-arrow h-page-arrow--next disabled">
+              <a href="/transferencias?page=3&items=8">Próxima</a>
+            </li>
+          </ul>
+        </nav>
+      `;
+
+      it('fetches multiple pages, accumulates payments, and deduplicates by ID', async () => {
+        const mockFetch = vi.fn().mockImplementation(async (url: string) => {
+          if (url.includes('page=1')) {
+            return {
+              ok: true,
+              status: 200,
+              text: async () => page1Html,
+            };
+          }
+          if (url.includes('page=2')) {
+            return {
+              ok: true,
+              status: 200,
+              text: async () => page2Html,
+            };
+          }
+          return {
+            ok: false,
+            status: 404,
+            text: async () => 'Not found',
+          };
+        });
+
+        const result = await fetchHuskyPayments(1, 8, undefined, mockFetch as unknown as typeof fetch, 5);
+
+        expect(mockFetch).toHaveBeenCalledTimes(2);
+        const [url1, init1] = mockFetch.mock.calls[0] as [string, RequestInit];
+        expect(url1).toContain('/transferencias?page=1&items=8');
+        expect(init1.credentials).toBe('include');
+        expect(init1.headers).toEqual({
+          accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        });
+
+        const [url2] = mockFetch.mock.calls[1] as [string, RequestInit];
+        expect(url2).toContain('/transferencias?page=2&items=8');
+
+        expect(result.pagination).toEqual({ kind: 'end' });
+        expect(result.payments).toHaveLength(2);
+        expect(result.payments[0]?.sourcePaymentId).toBe('2052275');
+        expect(result.payments[0]?.amountCents).toBe(330000);
+        expect(result.payments[1]?.sourcePaymentId).toBe('2019247');
+        expect(result.payments[1]?.amountCents).toBe(340000);
+      });
+
+      it('deduplicates payments if duplicate payment IDs appear on subsequent pages', async () => {
+        const duplicatePage2Html = `
+          <table class="send-money-transactions-table">
+            <tbody>
+              <tr class="send-money-transactions-table__tr send-money-transactions-table__tr--in-completed" data-payment-id="2052275">
+                <td class="send-money-transactions-table__row--in-completed">Recebida</td>
+                <td>2026-04-08</td>
+                <td>Modular Teams Co</td>
+                <td class="send-money-currency">
+                  <div class="send-money-currency__foreign">USD 3,300.00</div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          <nav class="h-paginate">
+            <ul class="h-pagination">
+              <li class="h-page-arrow h-page-arrow--next disabled"><a href="#">Next</a></li>
+            </ul>
+          </nav>
+        `;
+
+        const mockFetch = vi.fn().mockImplementation(async (url: string) => {
+          if (url.includes('page=1')) {
+            return { ok: true, status: 200, text: async () => page1Html };
+          }
+          return { ok: true, status: 200, text: async () => duplicatePage2Html };
+        });
+
+        const result = await fetchHuskyPayments(1, 8, undefined, mockFetch as unknown as typeof fetch, 5);
+        expect(result.payments).toHaveLength(1);
+        expect(result.payments[0]?.sourcePaymentId).toBe('2052275');
+      });
+
+      it('falls back to huskyAdapter.parse(fallbackDoc) when fetch fails', async () => {
+        const mockFetch = vi.fn().mockRejectedValue(new Error('Network error'));
+        const fallbackDoc = createDocument(page1Html);
+
+        const result = await fetchHuskyPayments(1, 8, fallbackDoc, mockFetch as unknown as typeof fetch);
+        expect(result.payments).toHaveLength(1);
+        expect(result.payments[0]?.sourcePaymentId).toBe('2052275');
+      });
+
+      it('returns error result when fetch fails and no fallback document provided', async () => {
+        const mockFetch = vi.fn().mockRejectedValue(new Error('Fetch failure'));
+        const originalDoc = globalThis.document;
+        // @ts-expect-error test unset
+        delete globalThis.document;
+
+        try {
+          const result = await fetchHuskyPayments(1, 8, undefined, mockFetch as unknown as typeof fetch);
+          expect(result.payments).toHaveLength(0);
+          expect(result.pagination).toEqual({
+            kind: 'unsupported',
+            reason: 'Fetch failed and no fallback document available',
+          });
+          expect(result.warnings).toContainEqual(
+            expect.objectContaining({ code: 'unsupported_layout' }),
+          );
+        } finally {
+          globalThis.document = originalDoc;
+        }
+      });
+    });
+
+    describe('huskyAdapter object', () => {
+      it('has provider husky and attached fetchPayments', () => {
+        expect(huskyAdapter.provider).toBe('husky');
+        expect(huskyAdapter.fetchPayments).toBe(fetchHuskyPayments);
+        expect(huskyAdapter.nextPage).toBe(getHuskyNextPage);
+        expect(huskyAdapter.isSupportedRoute).toBe(isSupportedHuskyRoute);
+      });
     });
   });
 });

@@ -1,0 +1,1082 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Husky</title>
+  <meta name="csrf-param" content="authenticity_token" />
+<meta name="csrf-token" content="_OUzgKdJmgmfWVCqPe2PWu_bXkhCcPRWUeQ60TS2OP9x2w3IgvQd4lq-QcFnYDjy56yF1riU1NQ1QpEeJdsysA" />
+  
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <link rel="stylesheet" href="/assets/web/application-32734459a82ab198451e480c6651e0b5ca0853791188573e40968aa74030b571.css" media="all" />
+  <script src="/assets/web/application-7a5f9ad43893529e7f781243e49e1f4a4cdb8f246d63f13fdc0b67b540e9d8fd.js"></script>
+  <link rel="icon" type="image/x-icon" href="/assets/favicon-3d9f93709081d1ddb1b677d5f14ab5cdf62f5dd3311efc49d889e168aefd6a67.ico" />
+  
+
+  
+  <script src="/vite/assets/web-285365e3.js" crossorigin="anonymous" type="module"></script><link rel="modulepreload" href="/vite/assets/index-3d5ad768.js" as="script" crossorigin="anonymous">
+<link rel="modulepreload" href="/vite/assets/index-1efa08d7.js" as="script" crossorigin="anonymous">
+<link rel="modulepreload" href="/vite/assets/stimulus-0ef1832d.js" as="script" crossorigin="anonymous">
+  <link rel="stylesheet" href="/vite/assets/web-1ec6dea6.css" media="screen" />
+
+  <script>
+(function() {
+  window.dataLayer = window.dataLayer || [];
+
+  function sanitize(val) {
+    if (val === undefined || val === null) return undefined;
+    var s = String(val).normalize('NFC').toLowerCase().replace(/\s+/g, '-');
+    return s.replace(/[^\p{L}\p{N}_\-:.]/gu, '') || undefined;
+  }
+
+  window.dataLayerPush = function(obj) {
+    var out = {};
+    Object.keys(obj).forEach(function(k) {
+      var v = obj[k];
+      if (v !== undefined && v !== null) { out[k] = typeof v === 'string' ? sanitize(v) : v; }
+    });
+    if (!out.event) return;
+    window.dataLayer.push(out);
+  };
+
+  window.dataLayer.push({
+    event: 'global',
+    user_id: '34754',
+    gtm_info: 'gtm-5dmgbwlk',
+    application_name: 'nacional'
+  });
+})();
+</script>
+
+  <script>
+(function() {
+  if (typeof window.dataLayerPush !== 'function') return;
+
+  // Section comes from the element itself, or from the closest container that declares it
+  // (data-dl-scope = page/modal, data-dl-scope2 = tab), so a modal states it once for all its buttons.
+  function sectionOf(el, ownAttr, scopeAttr) {
+    var own = el.getAttribute(ownAttr);
+    if (own) return own;
+    var scope = el.closest('[' + scopeAttr + ']');
+    return scope ? scope.getAttribute(scopeAttr) : null;
+  }
+
+  document.addEventListener('click', function(e) {
+    var el = e.target.closest('[data-dl-click]');
+    if (!el) return;
+    window.dataLayerPush({
+      event: 'clique',
+      custom_section: sectionOf(el, 'data-dl-section', 'data-dl-scope'),
+      custom_section2: sectionOf(el, 'data-dl-section2', 'data-dl-scope2'),
+      custom_type: el.getAttribute('data-dl-type'),
+      custom_title: el.getAttribute('data-dl-title')
+    });
+  });
+})();
+</script>
+
+  <script>
+(function() {
+  if (typeof window.dataLayerPush !== 'function') return;
+
+  function sectionOf(el, ownAttr, scopeAttr) {
+    var own = el.getAttribute(ownAttr);
+    if (own) return own;
+    var scope = el.closest('[' + scopeAttr + ']');
+    return scope ? scope.getAttribute(scopeAttr) : null;
+  }
+
+  function fireInteraction(el) {
+    var type = el.getAttribute('data-dl-itype');
+    var title = el.getAttribute('data-dl-ititle');
+
+    if (type === 'checkbox') {
+      title = (el.checked ? 'marcou' : 'desmarcou') + ':' + title;
+    }
+
+    window.dataLayerPush({
+      event: 'interacao',
+      custom_section: sectionOf(el, 'data-dl-isection', 'data-dl-scope'),
+      custom_section2: sectionOf(el, 'data-dl-isection2', 'data-dl-scope2'),
+      custom_type: type,
+      custom_title: title
+    });
+  }
+
+  document.addEventListener('blur', function(e) {
+    var el = e.target.closest('[data-dl-itype="campo"]');
+    if (!el || !el.value.trim()) return;
+    fireInteraction(el);
+  }, true);
+
+  document.addEventListener('change', function(e) {
+    var el = e.target.closest('[data-dl-itype]');
+    if (!el || el.getAttribute('data-dl-itype') === 'campo') return;
+    fireInteraction(el);
+  });
+})();
+</script>
+
+  <!-- Google Tag Manager -->
+<meta id="gtm-config" data-id="GTM-5DMGBWLK" data-environment="">
+<script>(function(w,d,s,l,i,q){w[l]=w[l]||[];w[l].push({'gtm.start':
+new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
+j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
+'https://www.googletagmanager.com/gtm.js?id='+i+dl+q;f.parentNode.insertBefore(j,f);
+})(window,document,'script','dataLayer',document.getElementById('gtm-config').getAttribute('data-id'),document.getElementById('gtm-config').getAttribute('data-environment')||'');</script>
+<!-- End Google Tag Manager -->
+
+    <!-- Reddit Pixel -->
+  <script>
+    !function(w,d){if(!w.rdt){var p=w.rdt=function(){p.sendEvent?p.sendEvent.apply(p,arguments):p.callQueue.push(arguments)};p.callQueue=[];var t=d.createElement("script");t.src="https://www.redditstatic.com/ads/pixel.js",t.async=!0;var s=d.getElementsByTagName("script")[0];s.parentNode.insertBefore(t,s)}}(window,document);rdt('init','a2_ffaghk3a0ly1');rdt('track', 'PageVisit');
+  </script>
+  <!-- DO NOT MODIFY UNLESS TO REPLACE A USER IDENTIFIER -->
+  <!-- End Reddit Pixel -->
+
+    <!-- Facebook Pixel Code -->
+  <script>
+    !function(f,b,e,v,n,t,s)
+    {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+      n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+      if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+      n.queue=[];t=b.createElement(e);t.async=!0;
+      t.src=v;s=b.getElementsByTagName(e)[0];
+      s.parentNode.insertBefore(t,s)}(window, document,'script',
+      'https://connect.facebook.net/en_US/fbevents.js');
+    fbq('init', '1593459231426809');
+    fbq('track', 'PageView');
+  </script>
+  <noscript>
+    <img height="1" width="1" style="display:none"
+         src="https://www.facebook.com/tr?id=1593459231426809&ev=PageView&noscript=1"/>
+  </noscript>
+  <!-- End Facebook Pixel Code -->
+
+</head>
+<body class="send-money-controller index" data-dl-scope="husky-nacional:transferencias">
+  
+
+      <div class="app-alert" role="alert">
+    <div class="app-alert__content">
+        <h1>Google Adsense</h1>
+
+      <p>Pagamentos do Google Adsense levam até 5 dias úteis para chegar na sua conta Husky. Pedimos que aguarde o prazo informado. Agradecemos a compreensão! 🐺</p>
+    </div>
+
+    <button type="button" class="app-alert__close-button" data-dismiss="alert" aria-label="Close">
+      <img width="24" height="24" src="/assets/x-0be2b2ed64cfe49cee84a49a054ea06ef585c2cf93982d4c7d4f634cacbd25a6.svg" />
+    </button>
+  </div>
+
+<script>
+  $('.app-alert__close-button').on('click', function () {
+    if ($(this).attr('data-dismiss') !== undefined) {
+      $(this).parent().remove()
+    }
+  });
+</script>
+
+
+
+    <div class="default-header">
+  <nav class="navbar navbar-expand-lg">
+    <a class="navbar-brand" href="/" data-dl-click="true" data-dl-section="husky-nacional:transferencias" data-dl-type="menu" data-dl-title="logo">
+      <img width="24" height="24" src="/assets/web/husky-995363ad4d0d7be5d6d55ecfb0291e9b00571ed64e23865b49e362bc34c14e4c.svg" />
+      <img width="24" height="24" src="/assets/web/icons/nomad-symbol-e91e284847b80832ed2fb9026dd7742e038a2cb0f41bd506d2fe3dbf728fefc0.svg" />
+</a>
+    <button class="navbar-toggler" type="button" data-toggle="collapse" data-target="#navbarNavAltMarkup" aria-controls="navbarNavAltMarkup" aria-expanded="false" aria-label="Toggle navigation">
+      <span class="navbar-toggler-icon"></span>
+    </button>
+
+    <div class="collapse navbar-collapse" id="navbarNavAltMarkup">
+      <div class="navbar-nav mr-auto">
+        <a class="nav-item nav-link active" data-dl-click="true" data-dl-section="husky-nacional:transferencias" data-dl-type="menu" data-dl-title="transferencias" href="/transferencias">Transferências</a>
+        <a class="nav-item nav-link " data-dl-click="true" data-dl-section="husky-nacional:transferencias" data-dl-type="menu" data-dl-title="conta-husky" href="/conta-multimoedas">Conta Husky</a>
+        <a class="nav-item nav-link " data-dl-click="true" data-dl-section="husky-nacional:transferencias" data-dl-type="menu" data-dl-title="conta-bancaria-no-brasil" href="/conta-de-pagamento/editar">Conta bancária no Brasil</a>
+
+          <a class="nav-item nav-link " data-dl-click="true" data-dl-section="husky-nacional:transferencias" data-dl-type="menu" data-dl-title="cupons" href="/cupons">Cupons</a>
+          <a class="nav-item nav-link " data-dl-click="true" data-dl-section="husky-nacional:transferencias" data-dl-type="menu" data-dl-title="wallet" href="/carteiras">Wallet</a>
+      </div>
+
+      <div class="navbar-nav" style="gap: 13px;">
+        
+<div
+  class="pendencies-notifications"
+  data-controller="pendencies-notifications"
+  data-pendencies-notifications-has-pendencies-value="false">
+  <div
+    class="pendencies-notifications__icon "
+    data-pendencies-notifications-target="toggleButton">
+  </div>
+
+  <div class="pendencies-notifications__dropdown" data-pendencies-notifications-target="dropdown">
+    <div class="pendencies-notifications__dropdown-header">
+      <h3 class="pendencies-notifications__dropdown-title">Pendências</h3>
+      <img width="24" height="24" class="pendencies-notifications__dropdown-close-button" data-action="click-&gt;pendencies-notifications#closeDropdown" src="/assets/web/x-black-b1a6cf8e88477b3de4ab51abbea3073d88c48c24737cf022f9fa9ae72fa5f7b8.svg" />
+    </div>
+
+      <div class="pendencies-notifications__dropdown-content pendencies-notifications__dropdown-content--no-pendencies">
+  <div class="pendencies-notifications__dropdown-no-pendencies-image">
+    <img src="/assets/web/husky-laying-down-fdaffbacdc342f72312595294de8860348ae79cb78fe04a30d0b2c5c96bea338.png" />
+  </div>
+
+  <div class="pendencies-notifications__dropdown-no-pendencies-text">
+    <p>Tudo certo!</p>
+    <p>Você não tem pendências para resolver.</p>
+  </div>
+</div>
+
+  </div>
+
+</div>
+
+        <div class="nav-item account-dropdown">
+  <a class="account-dropdown__toggle text-right" id="navbarDropdownMenuLink" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+    <div class="account-dropdown__truncate-container">
+        <div class="account-dropdown__toggle-account-name">REYNIER RIVERO  LTDA</div>
+        <div class="account-dropdown__toggle-account-type">Pessoa Jurídica</div>
+    </div>
+
+    <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <polyline points="6 9 12 15 18 9"></polyline>
+</svg>
+
+  </a>
+
+  <div class="dropdown-menu dropdown-menu-right" aria-labelledby="navbarDropdownMenuLink">
+      <div class="account-dropdown__my-accounts-section-title">Minhas contas</div>
+
+          <form class="button_to" method="post" action="/atualizar-conta-de-acesso?account_id=53818"><input type="hidden" name="_method" value="put" autocomplete="off" /><button class="dropdown-item " type="submit">
+  <div class="account-dropdown__truncate-container">
+    <div class="account-dropdown__account-name">Reynier Alberto Rivero Alarcon</div>
+    <div class="account-dropdown__account-document">718.475.281-39</div>
+  </div>
+
+</button><input type="hidden" name="authenticity_token" value="4baTGda0aPU7Cx5KXRvW6A8Xi6f4upPn_21MKb-8KjICEoyr1jw5TZPtwV2A8xyTduYOnp1qgCa5pjTQFi7_HQ" autocomplete="off" /></form>
+          <form class="button_to" method="post" action="/atualizar-conta-de-acesso?account_id=61605"><input type="hidden" name="_method" value="put" autocomplete="off" /><button class="dropdown-item active" type="submit">
+  <div class="account-dropdown__truncate-container">
+    <div class="account-dropdown__account-name">REYNIER RIVERO  LTDA</div>
+    <div class="account-dropdown__account-document">49.927.272/0001-20</div>
+  </div>
+
+    <div class="account-dropdown__active-check-mark">
+      <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <polyline points="20 6 9 17 4 12"></polyline>
+</svg>
+
+    </div>
+</button><input type="hidden" name="authenticity_token" value="CAGF9fO3_O-kI88DFCd802Aeb8BcGVVFM4xXIu02U_rrpZpH8z-tVwzFEBTJz7aoGe_q-TnJRoR1Ry_bRKSG1Q" autocomplete="off" /></form>
+
+      <div class="mt-3">
+
+          <a class="dropdown-item" href="/onboarding/contas-adicionais/pj/cnpj">
+            Abrir outra conta PJ
+</a>      </div>
+
+      <div class="dropdown-divider"></div>
+
+      <a class="dropdown-item dropdown-item--flex js-show-redirection-modal" data-dl-click="true" data-dl-section="husky-nacional:transferencias" data-dl-type="menu" data-dl-title="perfil:acessar-o-creators" href="/creator/transferencias">
+        <div stlye="line-height: 20px;">
+          <img width="20" height="20" class="mr-2" src="/assets/web/creators-logo-04815acdd870e940313a1b1c35efc3194e297172686f579c02ee480ecc985936.svg" />
+          Acessar o Creators
+        </div>
+
+        <img width="20" height="20" src="/assets/web/external-link-9ba46e74dd2b9a1a93f01fe43adeaf9032811c4880b333ed180cf6058e68d2fd.svg" />
+</a>
+    <div class="dropdown-divider"></div>
+
+
+    <a class="dropdown-item" data-dl-click="true" data-dl-section="husky-nacional:transferencias" data-dl-type="menu" data-dl-title="perfil:configuracoes" href="/perfil">Configurações</a>
+    <a class="dropdown-item" data-dl-click="true" data-dl-section="husky-nacional:transferencias" data-dl-type="menu" data-dl-title="perfil:sair" rel="nofollow" data-method="delete" href="/users/sign_out">Sair</a>
+  </div>
+</div>
+
+<script>
+(function() {
+  if (!window.jQuery || typeof window.dataLayerPush !== 'function') return;
+
+  function pushProfile(title) {
+    window.dataLayerPush({
+      event: 'clique',
+      custom_section: 'husky-nacional:transferencias',
+      custom_type: 'menu',
+      custom_title: title
+    });
+  }
+
+  window.jQuery('.account-dropdown')
+    .on('show.bs.dropdown', function() { pushProfile('abrir-perfil'); })
+    .on('hide.bs.dropdown', function() { pushProfile('fechar-perfil'); });
+})();
+</script>
+
+      </div>
+    </div>
+  </nav>
+</div>
+
+  
+  
+  
+
+
+  <div class="alerts-container ">
+
+  
+</div>
+
+
+  <div class="pendencies-container">
+
+  
+</div>
+
+
+
+    <div class="send-money" data-dl-scope2="todas">
+  <div class="send-money__header">
+    <h1 class="title">Transferências</h1>
+  </div>
+
+  <div class="send-money__body">
+    <div class="send-money__main-content">
+      <div class="send-money-transactions">
+        <div class="send-money-transactions__header">
+          <div class="send-money-transactions-filter-section">
+
+
+  <a class="send-money-transactions-filter__link send-money-transactions-filter__link--active" data-dl-click="true" data-dl-type="aba" data-dl-title="todas" href="https://app.husky.io/transferencias">
+    <div class="link-name">Todas</div>
+    <div class="link-mark"></div>
+</a>
+  <a class="send-money-transactions-filter__link " data-dl-click="true" data-dl-type="aba" data-dl-title="enviadas" href="https://app.husky.io/transferencias?filter%5Btype%5D=out">
+    <div class="link-name">Enviadas</div>
+    <div class="link-mark"></div>
+</a>
+  <a class="send-money-transactions-filter__link " data-dl-click="true" data-dl-type="aba" data-dl-title="recebidas" href="https://app.husky.io/transferencias?filter%5Btype%5D=in">
+    <div class="link-name">Recebidas</div>
+    <div class="link-mark"></div>
+</a></div>
+
+<div class="mb-3">
+  <a class="send-money-transactions-filter__filter remote-action-disabled" data-disable-with="&lt;i class=&quot;far fa-plus-square&quot;&gt;&lt;/i&gt; Abrindo..." data-dl-click="true" data-dl-type="botao" data-dl-title="criar-invoice" data-remote="true" href="/pagamentos/invoices/pagamentos-futuros/novo">
+    <i class="far fa-plus-square"></i>
+    Criar invoice
+</a>
+  <div id="invoices-future-payment-drawer">
+    <div id="invoices-future-payment-drawer" class="modal fade  right" tabindex="-1" role="dialog">
+  <div class="modal-dialog " role="document">
+    <div class="modal-content">
+      <div class="modal-error">
+        <span class="message"></span>
+        <img class="alert-triangle" src="/assets/web/alert-triangle-fd975d4b3f724de46ea4b4264ca0a579d8f50f661f44dfbd260dcbb58ce238a6.svg" />
+      </div>
+
+
+      
+    </div>
+  </div>
+</div>
+  </div>
+</div>
+
+        </div>
+
+        <div class="send-money-transactions__divider"></div>
+
+        <div class="send-money-transactions__body">
+
+            <table class="send-money-transactions-table">
+    <tbody>
+
+      
+
+        
+<tr class="send-money-transactions-table__tr send-money-transactions-table__tr--in-completed" data-payment-id=2052275>
+  <td class="send-money-transactions-table__row--in-completed ">
+      <i class="fas fa-sort-amount-down"></i>
+  Recebida
+
+  </td>
+
+  <td>
+    2026-04-08
+  </td>
+
+  <td>
+      <div class="send-money-recurring-invoices__tooltip-container">
+        <a class="send-money-recurring-invoices__tooltip-trigger" href="/perfil/invoices-automaticas">
+          <svg width="20" height="20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 3.8v3h-3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10a7.5 7.5 0 0 1 12.5-5.6L18 6.7M3 16.5v-3.2h3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 10a7.5 7.5 0 0 1-12.5 5.6L3 13.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12.5v.1H13.3v-.1L11 6.9v-.1H9.8l-2.1 5.7-.1.1h1.1l.5-1.4h2.3l.5 1.3Zm-.7-2.2H9.6l.8-2.2.9 2.2Z" fill="currentColor" stroke="currentColor" stroke-width=".2"/></svg>
+
+</a>
+        <div class="send-money-recurring-invoices__tooltip">
+            Você vai continuar recebendo de <span class="font-weight-semi-bold">Modular Teams Co</span>? <br/>
+            Podemos criar as próximas invoices automaticamente para você.
+        </div>
+      </div>
+
+    Modular Teams Co
+  </td>
+
+  <td class="send-money-currency">
+      <div class="send-money-currency__local">
+        R$ 16,635.24
+      </div>
+
+      <div class="send-money-currency__foreign">
+        USD 3,300.00
+      </div>
+  </td>
+
+  <td>
+    <a class="row-action" data-remote="true" href="https://app.husky.io/transferencias/2052275/transacao">
+      <i class="fas fa-chevron-right"></i>
+</a>  </td>
+</tr>
+
+        
+<tr class="send-money-transactions-table__tr send-money-transactions-table__tr--in-completed" data-payment-id=2019247>
+  <td class="send-money-transactions-table__row--in-completed ">
+      <i class="fas fa-sort-amount-down"></i>
+  Recebida
+
+  </td>
+
+  <td>
+    2026-03-06
+  </td>
+
+  <td>
+      <div class="send-money-recurring-invoices__tooltip-container">
+        <a class="send-money-recurring-invoices__tooltip-trigger" href="/perfil/invoices-automaticas">
+          <svg width="20" height="20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 3.8v3h-3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10a7.5 7.5 0 0 1 12.5-5.6L18 6.7M3 16.5v-3.2h3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 10a7.5 7.5 0 0 1-12.5 5.6L3 13.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12.5v.1H13.3v-.1L11 6.9v-.1H9.8l-2.1 5.7-.1.1h1.1l.5-1.4h2.3l.5 1.3Zm-.7-2.2H9.6l.8-2.2.9 2.2Z" fill="currentColor" stroke="currentColor" stroke-width=".2"/></svg>
+
+</a>
+        <div class="send-money-recurring-invoices__tooltip">
+            Você vai continuar recebendo de <span class="font-weight-semi-bold">Modular Teams Co</span>? <br/>
+            Podemos criar as próximas invoices automaticamente para você.
+        </div>
+      </div>
+
+    Modular Teams Co
+  </td>
+
+  <td class="send-money-currency">
+      <div class="send-money-currency__local">
+        R$ 17,662.08
+      </div>
+
+      <div class="send-money-currency__foreign">
+        USD 3,400.00
+      </div>
+  </td>
+
+  <td>
+    <a class="row-action" data-remote="true" href="https://app.husky.io/transferencias/2019247/transacao">
+      <i class="fas fa-chevron-right"></i>
+</a>  </td>
+</tr>
+
+        
+<tr class="send-money-transactions-table__tr send-money-transactions-table__tr--in-completed" data-payment-id=1994272>
+  <td class="send-money-transactions-table__row--in-completed ">
+      <i class="fas fa-sort-amount-down"></i>
+  Recebida
+
+  </td>
+
+  <td>
+    2026-02-20
+  </td>
+
+  <td>
+      <div class="send-money-recurring-invoices__tooltip-container">
+        <a class="send-money-recurring-invoices__tooltip-trigger" href="/perfil/invoices-automaticas">
+          <svg width="20" height="20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 3.8v3h-3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10a7.5 7.5 0 0 1 12.5-5.6L18 6.7M3 16.5v-3.2h3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 10a7.5 7.5 0 0 1-12.5 5.6L3 13.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12.5v.1H13.3v-.1L11 6.9v-.1H9.8l-2.1 5.7-.1.1h1.1l.5-1.4h2.3l.5 1.3Zm-.7-2.2H9.6l.8-2.2.9 2.2Z" fill="currentColor" stroke="currentColor" stroke-width=".2"/></svg>
+
+</a>
+        <div class="send-money-recurring-invoices__tooltip">
+            Você vai continuar recebendo de <span class="font-weight-semi-bold">Windsketch Inc. Rachel Odonnell</span>? <br/>
+            Podemos criar as próximas invoices automaticamente para você.
+        </div>
+      </div>
+
+    Windsketch Inc. Rachel Odonnell
+  </td>
+
+  <td class="send-money-currency">
+      <div class="send-money-currency__local">
+        R$ 10,268.28
+      </div>
+
+      <div class="send-money-currency__foreign">
+        USD 2,000.00
+      </div>
+  </td>
+
+  <td>
+    <a class="row-action" data-remote="true" href="https://app.husky.io/transferencias/1994272/transacao">
+      <i class="fas fa-chevron-right"></i>
+</a>  </td>
+</tr>
+
+        
+<tr class="send-money-transactions-table__tr send-money-transactions-table__tr--in-completed" data-payment-id=1991862>
+  <td class="send-money-transactions-table__row--in-completed ">
+      <i class="fas fa-sort-amount-down"></i>
+  Recebida
+
+  </td>
+
+  <td>
+    2026-02-13
+  </td>
+
+  <td>
+      <div class="send-money-recurring-invoices__tooltip-container">
+        <a class="send-money-recurring-invoices__tooltip-trigger" href="/perfil/invoices-automaticas">
+          <svg width="20" height="20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 3.8v3h-3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10a7.5 7.5 0 0 1 12.5-5.6L18 6.7M3 16.5v-3.2h3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 10a7.5 7.5 0 0 1-12.5 5.6L3 13.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12.5v.1H13.3v-.1L11 6.9v-.1H9.8l-2.1 5.7-.1.1h1.1l.5-1.4h2.3l.5 1.3Zm-.7-2.2H9.6l.8-2.2.9 2.2Z" fill="currentColor" stroke="currentColor" stroke-width=".2"/></svg>
+
+</a>
+        <div class="send-money-recurring-invoices__tooltip">
+            Você vai continuar recebendo de <span class="font-weight-semi-bold">Modular Teams Co</span>? <br/>
+            Podemos criar as próximas invoices automaticamente para você.
+        </div>
+      </div>
+
+    Modular Teams Co
+  </td>
+
+  <td class="send-money-currency">
+      <div class="send-money-currency__local">
+        R$ 17,064.19
+      </div>
+
+      <div class="send-money-currency__foreign">
+        USD 3,300.00
+      </div>
+  </td>
+
+  <td>
+    <a class="row-action" data-remote="true" href="https://app.husky.io/transferencias/1991862/transacao">
+      <i class="fas fa-chevron-right"></i>
+</a>  </td>
+</tr>
+
+        
+<tr class="send-money-transactions-table__tr send-money-transactions-table__tr--in-completed" data-payment-id=1961376>
+  <td class="send-money-transactions-table__row--in-completed ">
+      <i class="fas fa-sort-amount-down"></i>
+  Recebida
+
+  </td>
+
+  <td>
+    2026-01-20
+  </td>
+
+  <td>
+      <div class="send-money-recurring-invoices__tooltip-container">
+        <a class="send-money-recurring-invoices__tooltip-trigger" href="/perfil/invoices-automaticas">
+          <svg width="20" height="20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 3.8v3h-3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10a7.5 7.5 0 0 1 12.5-5.6L18 6.7M3 16.5v-3.2h3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 10a7.5 7.5 0 0 1-12.5 5.6L3 13.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12.5v.1H13.3v-.1L11 6.9v-.1H9.8l-2.1 5.7-.1.1h1.1l.5-1.4h2.3l.5 1.3Zm-.7-2.2H9.6l.8-2.2.9 2.2Z" fill="currentColor" stroke="currentColor" stroke-width=".2"/></svg>
+
+</a>
+        <div class="send-money-recurring-invoices__tooltip">
+            Você vai continuar recebendo de <span class="font-weight-semi-bold">Windsketch Inc. Rachel Odonnell</span>? <br/>
+            Podemos criar as próximas invoices automaticamente para você.
+        </div>
+      </div>
+
+    Windsketch Inc. Rachel Odonnell
+  </td>
+
+  <td class="send-money-currency">
+      <div class="send-money-currency__local">
+        R$ 10,638.14
+      </div>
+
+      <div class="send-money-currency__foreign">
+        USD 2,000.00
+      </div>
+  </td>
+
+  <td>
+    <a class="row-action" data-remote="true" href="https://app.husky.io/transferencias/1961376/transacao">
+      <i class="fas fa-chevron-right"></i>
+</a>  </td>
+</tr>
+
+        
+<tr class="send-money-transactions-table__tr send-money-transactions-table__tr--in-completed" data-payment-id=1946873>
+  <td class="send-money-transactions-table__row--in-completed ">
+      <i class="fas fa-sort-amount-down"></i>
+  Recebida
+
+  </td>
+
+  <td>
+    2025-12-30
+  </td>
+
+  <td>
+      <div class="send-money-recurring-invoices__tooltip-container">
+        <a class="send-money-recurring-invoices__tooltip-trigger" href="/perfil/invoices-automaticas">
+          <svg width="20" height="20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 3.8v3h-3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10a7.5 7.5 0 0 1 12.5-5.6L18 6.7M3 16.5v-3.2h3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 10a7.5 7.5 0 0 1-12.5 5.6L3 13.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12.5v.1H13.3v-.1L11 6.9v-.1H9.8l-2.1 5.7-.1.1h1.1l.5-1.4h2.3l.5 1.3Zm-.7-2.2H9.6l.8-2.2.9 2.2Z" fill="currentColor" stroke="currentColor" stroke-width=".2"/></svg>
+
+</a>
+        <div class="send-money-recurring-invoices__tooltip">
+            Você vai continuar recebendo de <span class="font-weight-semi-bold">Modular Teams Co</span>? <br/>
+            Podemos criar as próximas invoices automaticamente para você.
+        </div>
+      </div>
+
+    Modular Teams Co
+  </td>
+
+  <td class="send-money-currency">
+      <div class="send-money-currency__local">
+        R$ 35,763.85
+      </div>
+
+      <div class="send-money-currency__foreign">
+        USD 6,600.00
+      </div>
+  </td>
+
+  <td>
+    <a class="row-action" data-remote="true" href="https://app.husky.io/transferencias/1946873/transacao">
+      <i class="fas fa-chevron-right"></i>
+</a>  </td>
+</tr>
+
+        
+<tr class="send-money-transactions-table__tr send-money-transactions-table__tr--in-completed" data-payment-id=1938653>
+  <td class="send-money-transactions-table__row--in-completed ">
+      <i class="fas fa-sort-amount-down"></i>
+  Recebida
+
+  </td>
+
+  <td>
+    2025-12-22
+  </td>
+
+  <td>
+      <div class="send-money-recurring-invoices__tooltip-container">
+        <a class="send-money-recurring-invoices__tooltip-trigger" href="/perfil/invoices-automaticas">
+          <svg width="20" height="20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 3.8v3h-3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10a7.5 7.5 0 0 1 12.5-5.6L18 6.7M3 16.5v-3.2h3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 10a7.5 7.5 0 0 1-12.5 5.6L3 13.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12.5v.1H13.3v-.1L11 6.9v-.1H9.8l-2.1 5.7-.1.1h1.1l.5-1.4h2.3l.5 1.3Zm-.7-2.2H9.6l.8-2.2.9 2.2Z" fill="currentColor" stroke="currentColor" stroke-width=".2"/></svg>
+
+</a>
+        <div class="send-money-recurring-invoices__tooltip">
+            Você vai continuar recebendo de <span class="font-weight-semi-bold">Windsketch Inc. Rachel Odonnell</span>? <br/>
+            Podemos criar as próximas invoices automaticamente para você.
+        </div>
+      </div>
+
+    Windsketch Inc. Rachel Odonnell
+  </td>
+
+  <td class="send-money-currency">
+      <div class="send-money-currency__local">
+        R$ 11,064.83
+      </div>
+
+      <div class="send-money-currency__foreign">
+        USD 2,000.00
+      </div>
+  </td>
+
+  <td>
+    <a class="row-action" data-remote="true" href="https://app.husky.io/transferencias/1938653/transacao">
+      <i class="fas fa-chevron-right"></i>
+</a>  </td>
+</tr>
+
+        
+<tr class="send-money-transactions-table__tr send-money-transactions-table__tr--in-completed" data-payment-id=1894365>
+  <td class="send-money-transactions-table__row--in-completed ">
+      <i class="fas fa-sort-amount-down"></i>
+  Recebida
+
+  </td>
+
+  <td>
+    2025-11-21
+  </td>
+
+  <td>
+      <div class="send-money-recurring-invoices__tooltip-container">
+        <a class="send-money-recurring-invoices__tooltip-trigger" href="/perfil/invoices-automaticas">
+          <svg width="20" height="20" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M18 3.8v3h-3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 10a7.5 7.5 0 0 1 12.5-5.6L18 6.7M3 16.5v-3.2h3.1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 10a7.5 7.5 0 0 1-12.5 5.6L3 13.3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 12.5v.1H13.3v-.1L11 6.9v-.1H9.8l-2.1 5.7-.1.1h1.1l.5-1.4h2.3l.5 1.3Zm-.7-2.2H9.6l.8-2.2.9 2.2Z" fill="currentColor" stroke="currentColor" stroke-width=".2"/></svg>
+
+</a>
+        <div class="send-money-recurring-invoices__tooltip">
+            Você vai continuar recebendo de <span class="font-weight-semi-bold">Modular Teams Co</span>? <br/>
+            Podemos criar as próximas invoices automaticamente para você.
+        </div>
+      </div>
+
+    Modular Teams Co
+  </td>
+
+  <td class="send-money-currency">
+      <div class="send-money-currency__local">
+        R$ 17,673.82
+      </div>
+
+      <div class="send-money-currency__foreign">
+        USD 3,300.00
+      </div>
+  </td>
+
+  <td>
+    <a class="row-action" data-remote="true" href="https://app.husky.io/transferencias/1894365/transacao">
+      <i class="fas fa-chevron-right"></i>
+</a>  </td>
+</tr>
+
+    </tbody>
+  </table>
+
+<div class="mb-4"></div>
+
+<nav aria-label="pager" class="h-paginate" role="navigation">
+  <ul class="h-pagination">
+    <li class="h-page-arrow h-page-arrow--previous"><a href="/transferencias?page=1&amp;items=8"   rel="prev" aria-label="previous" class="h-page-link">Anterior</a></li>
+    <li class="h-page-item"><a href="/transferencias?page=1&amp;items=8"   rel="prev" class="h-page-link">1</a></li>
+    <li class="h-page-item h-page-item--active"><a href="/transferencias?page=2&amp;items=8"   class="h-page-link">2</a></li>
+    <li class="h-page-item"><a href="/transferencias?page=3&amp;items=8"   rel="next" class="h-page-link">3</a></li>
+    <li class="h-page-item"><a href="/transferencias?page=4&amp;items=8"   class="h-page-link">4</a></li>
+    <li class="h-page-item"><a href="/transferencias?page=5&amp;items=8"   class="h-page-link">5</a></li>
+    <li class="h-page-item"><a href="/transferencias?page=6&amp;items=8"   class="h-page-link">6</a></li>
+    <li class="h-page-item h-page-gap disabled">&hellip;</li>
+    <li class="h-page-item"><a href="/transferencias?page=9&amp;items=8"   class="h-page-link">9</a></li>
+    <li class="h-page-arrow h-page-arrow--next"><a href="/transferencias?page=3&amp;items=8"   rel="next" aria-label="next" class="h-page-link">Próxima</a></li>
+  </ul>
+</nav>
+
+
+        </div>
+      </div>
+    </div>
+
+    <div class="send-money__aside">
+      <div class="send-money-transactions-cta-section">
+
+  <a role="button" class="w-100 c-btn c-btn--primary" href="/origem-de-pagamento">
+    <i class="fas fa-sort-amount-down"></i>
+    Receber
+</a></div>
+
+
+      <div class="h-card h-card--shadow send-money-limits-card">
+  <div class="h-card__header">
+    <div>
+      <div class="h-card__title">
+        Limites anuais
+      </div>
+      <div class="h-card__subtitle">Pessoa Jurídica</div>
+    </div>
+
+    <div class="help-tip help-tip--left">
+      <div class="h-icon h-icon--info"></div>
+
+      <div class="help-tip--content send-money-limits-card__help-tip">
+          <p>
+            <b>
+              Seu limite é <span style="color: red;">infinito</span>!
+            </b>
+          </p>
+          <p>
+              Você pode receber sem se preocupar.
+          </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="h-card__body" style="margin-bottom: 32px">
+
+      
+<div class="send-money-yearly-limits send-money-yearly-limits--receive">
+  <div class="send-money-yearly-limits__header mb-2">
+    <div class="title">Receber</div>
+  </div>
+
+  <div class="send-money-yearly-limits__body">
+    Infinito
+
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M18.1782 8C23.2742 8 23.2742 16 18.1782 16C13.0832 16 11.0452 8 5.43924 8C0.854238 8 0.854238 16 5.43924 16C11.0452 16 13.0832 8 18.1792 8H18.1782Z" stroke="#13191C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </div>
+</div>
+
+  </div>
+  
+    <a class="send-money-yearly-limits__link" href="/aumentar">Aumentar limites</a>
+</div>
+
+
+        <div class="logged-area-wellhub-banner">
+    <div class="logged-area-wellhub-banner__group-56401">
+      <img class="logged-area-wellhub-banner__be-magenta" alt="" src="/assets/web/wellhub/be-magenta-542e23655236e5f374a41817cef48b723f000dda2d78ac05abfd349a0860bc23.png" />
+    </div>
+
+    <div class="logged-area-wellhub-banner__camada-1-copia">
+      <img class="logged-area-wellhub-banner__camada-1-copia-image" alt="" src="/assets/web/wellhub/camada-1-copia-277a709a284da5cd3d74ba857ccc60246730ae7b35ccae9227bd445d1c5f5070.png" />
+    </div>
+
+    <div class="logged-area-wellhub-banner__group-238151">
+      <img class="logged-area-wellhub-banner__wellhub-logo" alt="Wellhub" src="/assets/web/wellhub/wellhub-horizontal-logo-magenta-4e44512d1f400a9b1f84867b5186e825b7372d56af6a45b74ceae3123dfb1e19.png" />
+
+      <div class="logged-area-wellhub-banner__icons-frame">
+        <img class="logged-area-wellhub-banner__icon" alt="" src="/assets/web/wellhub/scan-heart-9797ad55e7656f2421c89584628c2d7538a6072ab487e95d2f6f289913b46662.png" />
+        <img class="logged-area-wellhub-banner__icon" alt="" src="/assets/web/wellhub/sport-shoe-15a7325156ef54a820dc2057776a5a20c12b422f308568f2b1aab5cdb1a72ce1.png" />
+      </div>
+
+      <p class="logged-area-wellhub-banner__title">
+        Solicite o seu acesso ao Wellhub
+      </p>
+
+      <a class="logged-area-wellhub-banner__button" target="_blank" rel="noopener noreferrer" href="https://nomadglobal.typeform.com/to/kalWNCpY">
+        Ativar benefício
+</a>    </div>
+  </div>
+
+
+      <div>
+        
+      </div>
+    </div>
+  </div>
+
+  <div id="send-money-transaction-drawer" class="modal fade send-money-modal right" tabindex="-1" role="dialog">
+  <div class="modal-dialog " role="document">
+    <div class="modal-content">
+      <div class="modal-error">
+        <span class="message"></span>
+        <img class="alert-triangle" src="/assets/web/alert-triangle-fd975d4b3f724de46ea4b4264ca0a579d8f50f661f44dfbd260dcbb58ce238a6.svg" />
+      </div>
+
+
+      
+    </div>
+  </div>
+</div>
+
+</div>
+
+
+
+
+
+<div class="alerts-container alerts-container--lower alerts-container--lower-z">
+    <div class="alert alert--flex justify-content-between animated fadeInDown" style="min-width: 500px;">
+  <div class="d-flex">
+    <img width="44" height="44" src="/assets/web/coupons-583838580d16512bf637b33103ab39f9feb3d8167f61aa7e576692c0a23e7a07.svg" />
+
+    <div class="alert__content alert__content--big mx-3">
+      <div class="alert__title mt-0">
+          Pague só 0,5% de taxa no seu próximo pagamento
+      </div>
+
+      <div class="alert__description">
+          Corte sua taxa pela metade com cupons de desconto.<br><a class="alert__link" href="/cupons">Quero cupons</a>
+      </div>
+    </div>
+  </div>
+
+  <img width="24" height="24" class="alert__close-button" data-dismiss="alert" src="/assets/web/x-black-b1a6cf8e88477b3de4ab51abbea3073d88c48c24737cf022f9fa9ae72fa5f7b8.svg" />
+</div>
+
+  
+</div>
+
+
+</body>
+
+  <div id="creators-redirection-modal-drawer" class="modal fade  " tabindex="-1" role="dialog">
+  <div class="modal-dialog " role="document">
+    <div class="modal-content">
+      <div class="modal-error">
+        <span class="message"></span>
+        <img class="alert-triangle" src="/assets/web/alert-triangle-fd975d4b3f724de46ea4b4264ca0a579d8f50f661f44dfbd260dcbb58ce238a6.svg" />
+      </div>
+
+        <div class="modal-toolbar">
+
+            <span class="close-icon" data-dismiss="modal">
+              <img class="close-icon-image" src="/assets/web/x-90a49e51bc762688736b322b18171a62269e8b8851f3ccff853d4c04eb14028e.svg" />
+            </span>
+        </div>
+
+      
+  <div class="creators-redirection-modal">
+    <img width="63" height="65" src="/assets/web/creators-logo-04815acdd870e940313a1b1c35efc3194e297172686f579c02ee480ecc985936.svg" />
+
+    <h1 class="creators-redirection-modal__title">Você será redirecionado para o Creators</h1>
+
+    <div class="h-form__check">
+      <input type="checkbox" name="dont_show" class="h-form__checkbox-input" id="dont_show">
+      <label for="dont_show" class="h-form__check-label">Não mostrar novamente.</label>
+    </div>
+
+    <div class="creators-redirection-modal__buttons">
+      <button class="creators-redirection-modal__button creators-redirection-modal__button--outline js-close-modal">Voltar</button>
+      <a class="creators-redirection-modal__button js-continue-button" href="/creator/transferencias">Continuar</a>
+    </div>
+  </div>
+
+    </div>
+  </div>
+</div>
+
+  <!-- Google Tag Manager (noscript) -->
+<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=GTM-5DMGBWLK"
+height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>
+<!-- End Google Tag Manager (noscript) -->
+
+  <script type="text/javascript">
+_linkedin_partner_id = "7343876";
+window._linkedin_data_partner_ids = window._linkedin_data_partner_ids || [];
+window._linkedin_data_partner_ids.push(_linkedin_partner_id);
+</script><script type="text/javascript">
+(function(l) {
+if (!l){window.lintrk = function(a,b){window.lintrk.q.push([a,b])};
+window.lintrk.q=[]}
+var s = document.getElementsByTagName("script")[0];
+var b = document.createElement("script");
+b.type = "text/javascript";b.async = true;
+b.src = "https://snap.licdn.com/li.lms-analytics/insight.min.js";
+s.parentNode.insertBefore(b, s);})(window.lintrk);
+</script>
+<noscript>
+<img height="1" width="1" style="display:none;" alt="" src="https://px.ads.linkedin.com/collect/?pid=7343876&fmt=gif" />
+</noscript>
+
+  <!-- Meta Pixel Code -->
+<script>
+!function(f,b,e,v,n,t,s)
+{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];
+s.parentNode.insertBefore(t,s)}(window, document,'script',
+'https://connect.facebook.net/en_US/fbevents.js');
+fbq('init', '1593459231426809');
+fbq('track', 'PageView');
+</script>
+<noscript><img height="1" width="1" style="display:none"
+src="https://www.facebook.com/tr?id=1593459231426809&ev=PageView&noscript=1"
+/></noscript>
+<!-- End Meta Pixel Code -->
+
+  <script>
+!function(f,b,e,v,n,t,s)
+{if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+n.queue=[];t=b.createElement(e);t.async=!0;
+t.src=v;s=b.getElementsByTagName(e)[0];
+s.parentNode.insertBefore(t,s)}(window, document,'script',
+'https://connect.facebook.net/en_US/fbevents.js');
+fbq('init', '922974116287196');
+fbq('track', 'PageView');
+</script>
+<noscript><img height="1" width="1" style="display:none"
+src="https://www.facebook.com/tr?id=922974116287196&ev=PageView&noscript=1"
+/></noscript>
+
+
+<div
+  data-controller="customer-support-widget"
+  data-customer-support-widget-payment-arrival-path-value="/customer_support/payment_arrival"
+  data-customer-support-widget-authenticator-help-path-value="/customer_support/authenticator_help"
+>
+  <button
+    class="customer-support-widget__open-trigger"
+    data-customer-support-widget-target="openButton"
+    data-action="click->customer-support-widget#open"
+  >
+    <svg width="22" height="22" viewBox="0 0 22 22" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <path d="M11 21C16.5228 21 21 16.5228 21 11C21 5.47715 16.5228 1 11 1C5.47715 1 1 5.47715 1 11C1 16.5228 5.47715 21 11 21Z" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M8.08984 8.00008C8.32495 7.33175 8.789 6.76819 9.3998 6.40921C10.0106 6.05024 10.7287 5.91902 11.427 6.03879C12.1253 6.15857 12.7587 6.52161 13.2149 7.06361C13.6712 7.60561 13.9209 8.2916 13.9198 9.00008C13.9198 11.0001 10.9198 12.0001 10.9198 12.0001" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M11 16H11.01" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+  </button>
+
+  <div
+    class="d-none customer-support-widget__backdrop"
+    data-customer-support-widget-target="backdrop"
+    data-action="click->customer-support-widget#close"
+  ></div>
+
+  <div class="customer-support-widget__panel d-none" data-customer-support-widget-target="panel">
+    <div class="customer-support-widget__header">
+      <h2>Ajuda!</h2>
+
+      <button
+        class="customer-support-widget__close"
+        data-action="click->customer-support-widget#close"
+      >
+        <img src="/assets/web/x-90a49e51bc762688736b322b18171a62269e8b8851f3ccff853d4c04eb14028e.svg" />
+      </button>
+    </div>
+
+    <ul class="customer-support-widget__item-list">
+
+      <li class="customer-support-widget__item">
+        <a
+          href="https://help.husky.io/hc/pt-br/articles/13041473772567-Como-%C3%A9-receber-pagamentos-pela-Husky"
+          target="_blank"
+          data-controller="customer-support-click-tracker"
+          data-customer-support-click-tracker-referrer-value="widget_home"
+          data-action="click->customer-support-click-tracker#track"
+        >
+          Como é receber pagamentos pela Husky?
+        </a>
+      </li>
+
+        <li class="customer-support-widget__item">
+          <a href="#" data-action="click->customer-support-widget#navigateToAuthenticatorHelp:prevent">
+            Estou sem acesso ao autenticador
+          </a>
+        </li>
+
+      <li class="customer-support-widget__item">
+         <a
+          href="#ada-bot"
+          data-controller="customer-support-click-tracker"
+          data-customer-support-click-tracker-referrer-value="widget_home"
+          data-action="
+              click->customer-support-widget#navigateToZendeskWidget:prevent
+            click->customer-support-click-tracker#track
+          "
+        >
+          Preciso de ajuda com outra coisa
+        </a>
+      </li>
+    </ul>
+
+    <a
+      href="https://help.husky.io/hc/pt-br"
+      target="_blank"
+      class="h-link mt-4 d-flex align-items-center justify-content-between"
+      data-controller="customer-support-click-tracker"
+      data-customer-support-click-tracker-referrer-value="widget_home"
+      data-action="click->customer-support-click-tracker#track"
+    >
+      <span>Tire essas e outras dúvidas em nossa central de ajuda</span>
+
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12.5 2.5H17.5V7.5" stroke="#262AE4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M8.3335 11.6667L17.5002 2.5" stroke="#262AE4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M15 10.8333V15.8333C15 16.2754 14.8244 16.6993 14.5118 17.0118C14.1993 17.3244 13.7754 17.5 13.3333 17.5H4.16667C3.72464 17.5 3.30072 17.3244 2.98816 17.0118C2.67559 16.6993 2.5 16.2754 2.5 15.8333V6.66667C2.5 6.22464 2.67559 5.80072 2.98816 5.48816C3.30072 5.17559 3.72464 5 4.16667 5H9.16667" stroke="#262AE4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+    </a>
+  </div>
+</div>
+
+  <script id="ze-snippet" src="https://static.zdassets.com/ekr/snippet.js?key=9fb9da4d-bc06-4673-b6f2-86c63108e79a"></script>
+
+</html>

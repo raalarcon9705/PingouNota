@@ -1,5 +1,5 @@
 import type { PaymentProvider } from '../domain/payment';
-import type { ObservedPayment, ParseResult, PaginationResult } from '../shared/observed-payment';
+import type { ObservedPayment, ParseResult, PaginationResult, ParseWarning } from '../shared/observed-payment';
 import { parseAsaasPayments } from '../parsers/asaas-parser';
 import { parseHuskyPayments } from '../parsers/husky-parser';
 
@@ -290,6 +290,7 @@ export function isSupportedHuskyRoute(urlStr: string): boolean {
     const path = (urlStr.split('?')[0] ?? '').split('#')[0] ?? '';
     return (
       path.startsWith('/transfers') ||
+      path.startsWith('/transferencias') ||
       path.startsWith('/payments') ||
       path.startsWith('/dashboard') ||
       path.startsWith('/app/transfers')
@@ -307,6 +308,7 @@ export function isSupportedHuskyRoute(urlStr: string): boolean {
     const path = parsed.pathname;
     return (
       path.startsWith('/transfers') ||
+      path.startsWith('/transferencias') ||
       path.startsWith('/payments') ||
       path.startsWith('/dashboard') ||
       path.startsWith('/app/transfers')
@@ -317,17 +319,18 @@ export function isSupportedHuskyRoute(urlStr: string): boolean {
 }
 
 export function getHuskyNextPage(doc: Document): PaginationResult {
+  const disabledNext = doc.querySelector(
+    'li.h-page-arrow--next.disabled, .h-page-arrow--next.disabled',
+  );
+  if (disabledNext) {
+    return { kind: 'end' };
+  }
+
   const nextBtn = doc.querySelector(
-    '[data-testid="pagination-next"], a.pagination-next, a[rel="next"], .pagination .next a',
+    'li.h-page-arrow--next a, .h-page-arrow--next a, [data-testid="pagination-next"], a.pagination-next, a[rel="next"], .pagination .next a',
   );
 
   if (!nextBtn) {
-    const hasPaginationContainer = doc.querySelector(
-      '.pagination, [data-testid="pagination"], ul.pager',
-    );
-    if (hasPaginationContainer) {
-      return { kind: 'unsupported', reason: 'Pagination control could not be identified' };
-    }
     return { kind: 'end' };
   }
 
@@ -343,13 +346,159 @@ export function getHuskyNextPage(doc: Document): PaginationResult {
   }
 
   if (!isSupportedHuskyRoute(href)) {
-    return {
-      kind: 'unsupported',
-      reason: `Rejected next-page target outside allowed route: ${href}`,
-    };
+    return { kind: 'end' };
   }
 
   return { kind: 'next', href };
+}
+
+export async function fetchHuskyPayments(
+  page: number = 1,
+  itemsPerPage: number = 8,
+  fallbackDoc?: Document,
+  fetchFn: typeof fetch = typeof fetch !== 'undefined' ? fetch : globalThis.fetch,
+  maxPages: number = 25,
+): Promise<ParseResult> {
+  const currentDoc = fallbackDoc || (typeof document !== 'undefined' ? document : undefined);
+
+  try {
+    const isExtension =
+      typeof window !== 'undefined' &&
+      window.location?.origin &&
+      window.location.origin.startsWith('chrome-extension:');
+
+    const origin =
+      typeof window !== 'undefined' &&
+      window.location?.origin &&
+      window.location.origin !== 'null' &&
+      !isExtension
+        ? window.location.origin
+        : 'https://app.husky.io';
+
+    const buildUrl = (p: number, limit: number) =>
+      `${origin}/transferencias?page=${p}&items=${limit}`;
+
+    const seenIds = new Set<string>();
+    const accumulatedPayments: ObservedPayment[] = [];
+    const accumulatedWarnings: ParseWarning[] = [];
+
+    const addPayments = (payments: ObservedPayment[], warnings: ParseWarning[]) => {
+      for (const p of payments) {
+        if (p.sourcePaymentId) {
+          if (!seenIds.has(p.sourcePaymentId)) {
+            seenIds.add(p.sourcePaymentId);
+            accumulatedPayments.push(p);
+          }
+        } else {
+          accumulatedPayments.push(p);
+        }
+      }
+      accumulatedWarnings.push(...warnings);
+    };
+
+    let currentUrl = buildUrl(page, itemsPerPage);
+    let currentPage = page;
+    let pagesFetched = 0;
+
+    while (pagesFetched < maxPages) {
+      const res = await fetchFn(currentUrl, {
+        method: 'GET',
+        headers: {
+          accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+        },
+        credentials: 'include',
+      });
+
+      if (!res.ok) {
+        throw new Error(`Husky fetch failed with status ${res.status}`);
+      }
+
+      const html = await res.text();
+      const pageDoc = new DOMParser().parseFromString(html, 'text/html');
+      const pageResult = parseHuskyPayments(pageDoc);
+
+      const beforeCount = accumulatedPayments.length;
+      addPayments(pageResult.payments, pageResult.warnings);
+      pagesFetched++;
+
+      console.info(
+        `[PingouNota:Husky] 🔍 Escaneando transferências... Página ${currentPage}: ${pageResult.payments.length} encontradas (Total acumulado: ${accumulatedPayments.length})`,
+      );
+
+      const nextPagination = getHuskyNextPage(pageDoc);
+      if (nextPagination.kind !== 'next') {
+        break;
+      }
+
+      // Safeguard against infinite loop if page contents don't change
+      if (pageResult.payments.length > 0 && accumulatedPayments.length === beforeCount) {
+        break;
+      }
+
+      currentPage++;
+      currentUrl = nextPagination.href.startsWith('http')
+        ? nextPagination.href
+        : new URL(nextPagination.href, origin).toString();
+    }
+
+    console.groupCollapsed(
+      `[PingouNota:Husky] 📋 Transferências sincronizadas (${accumulatedPayments.length} pagamentos)`,
+    );
+    console.table(
+      accumulatedPayments.map((p) => ({
+        ID: p.sourcePaymentId,
+        Pagador: p.payerName,
+        Valor: (p.amountCents || 0) / 100,
+        Moeda: p.currency,
+        Estado: p.paymentState,
+        Status: p.sourceStatus,
+      })),
+    );
+    console.groupEnd();
+
+    return {
+      payments: accumulatedPayments,
+      warnings: accumulatedWarnings,
+      pagination: { kind: 'end' },
+    };
+  } catch (err) {
+    if (currentDoc) {
+      const parsed = huskyAdapter.parse(currentDoc);
+      const allPayments = parsed.payments;
+      console.info(
+        `[PingouNota:Husky] 🔍 Escaneando transferências... Página 1: ${allPayments.length} encontradas (Total acumulado: ${allPayments.length} de ${allPayments.length})`,
+      );
+      console.groupCollapsed(
+        `[PingouNota:Husky] 📋 Transferências sincronizadas (${allPayments.length} pagamentos)`,
+      );
+      console.table(
+        allPayments.map((p) => ({
+          ID: p.sourcePaymentId,
+          Pagador: p.payerName,
+          Valor: (p.amountCents || 0) / 100,
+          Moeda: p.currency,
+          Estado: p.paymentState,
+          Status: p.sourceStatus,
+        })),
+      );
+      console.groupEnd();
+      return parsed;
+    }
+    return {
+      payments: [],
+      warnings: [
+        {
+          code: 'unsupported_layout',
+          message: `Fetch failed and no fallback document available: ${err instanceof Error ? err.message : String(err)}`,
+          rowIndex: null,
+        },
+      ],
+      pagination: {
+        kind: 'unsupported',
+        reason: 'Fetch failed and no fallback document available',
+      },
+    };
+  }
 }
 
 export const huskyAdapter: ProviderAdapter = {
@@ -357,4 +506,5 @@ export const huskyAdapter: ProviderAdapter = {
   parse: parseHuskyPayments,
   nextPage: getHuskyNextPage,
   isSupportedRoute: isSupportedHuskyRoute,
+  fetchPayments: fetchHuskyPayments,
 };

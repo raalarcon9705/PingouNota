@@ -8,6 +8,7 @@ coverage/
 .env*
 *.log
 *.zip
+*.curl
 pingounota-backup-*.json
 backups/
 portal-dumps/

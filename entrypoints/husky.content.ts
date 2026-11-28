@@ -1,9 +1,11 @@
 import { browser } from 'wxt/browser';
-import { huskyAdapter } from '../src/services/adapters';
+import { fetchHuskyPayments, huskyAdapter } from '../src/services/adapters';
 import type { ExtensionMessage } from '../src/shared/messages';
+import type { ParseResult } from '../src/shared/observed-payment';
 
 export default defineContentScript({
   matches: [
+    '*://*.husky.io/transferencias*',
     '*://*.husky.io/transfers*',
     '*://*.husky.io/payments*',
     '*://*.husky.io/dashboard*',
@@ -47,7 +49,33 @@ export default defineContentScript({
       } | null;
 
       const scanId = ack?.scanId || crypto.randomUUID();
-      const result = huskyAdapter.parse(document);
+
+      let result: ParseResult;
+      let usedFetch = false;
+
+      try {
+        result = await fetchHuskyPayments(1, 8);
+        usedFetch = true;
+      } catch (fetchErr) {
+        console.warn?.('[PingouNota] Authenticated fetch failed, falling back to DOM parsing:', fetchErr);
+        result = huskyAdapter.parse(document);
+        const allPayments = result.payments;
+        console.info(
+          `[PingouNota:Husky] 🔍 Escaneando transferências... Página 1: ${allPayments.length} encontradas (Total acumulado: ${allPayments.length} de ${allPayments.length})`,
+        );
+        console.groupCollapsed(`[PingouNota:Husky] 📋 Transferências sincronizadas (${allPayments.length} pagamentos)`);
+        console.table(
+          allPayments.map((p) => ({
+            ID: p.sourcePaymentId,
+            Pagador: p.payerName,
+            Valor: (p.amountCents || 0) / 100,
+            Moeda: p.currency,
+            Estado: p.paymentState,
+            Status: p.sourceStatus,
+          })),
+        );
+        console.groupEnd();
+      }
 
       const observedMsg: ExtensionMessage = {
         type: 'PAYMENTS_OBSERVED',
@@ -59,11 +87,13 @@ export default defineContentScript({
       await browser.runtime.sendMessage(observedMsg).catch(() => {});
 
       // Continue to next page if supported and user hasn't interacted
-      const pagination = huskyAdapter.nextPage(document);
-      if (pagination.kind === 'next' && !userInteracted) {
-        const nextHref = pagination.href;
-        if (huskyAdapter.isSupportedRoute(nextHref)) {
-          window.location.href = nextHref;
+      if (!usedFetch) {
+        const pagination = huskyAdapter.nextPage(document);
+        if (pagination.kind === 'next' && !userInteracted) {
+          const nextHref = pagination.href;
+          if (huskyAdapter.isSupportedRoute(nextHref)) {
+            window.location.href = nextHref;
+          }
         }
       }
     } catch (err) {

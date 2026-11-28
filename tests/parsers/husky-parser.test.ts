@@ -254,4 +254,125 @@ describe('Husky Payments Parser', () => {
       expect.objectContaining({ code: 'missing_amount', rowIndex: 0 }),
     );
   });
+
+  describe('Live HTML Snapshot (refs/husky/example.html)', () => {
+    const exampleHtmlPath = path.resolve(__dirname, '../../refs/husky/example.html');
+    const exampleHtml = fs.readFileSync(exampleHtmlPath, 'utf-8');
+
+    it('parses all 8 rows with high confidence, correct IDs, dates, amounts, and pagination', () => {
+      const doc = createDocument(exampleHtml);
+      const result = parseHuskyPayments(doc);
+
+      expect(result.payments).toHaveLength(8);
+      expect(result.warnings).toEqual([]);
+
+      expect(result.pagination).toEqual({
+        kind: 'next',
+        href: '/transferencias?page=3&items=8',
+      });
+
+      // Verify all 8 payments
+      expect(result.payments[0]).toEqual({
+        provider: 'husky',
+        sourcePaymentId: '2052275',
+        identityConfidence: 'high',
+        payerName: 'Modular Teams Co',
+        amountCents: 330000,
+        currency: 'USD',
+        paymentDate: '2026-04-08',
+        sourceStatus: 'Recebida',
+        paymentState: 'recebido',
+      });
+
+      expect(result.payments[1]).toEqual({
+        provider: 'husky',
+        sourcePaymentId: '2019247',
+        identityConfidence: 'high',
+        payerName: 'Modular Teams Co',
+        amountCents: 340000,
+        currency: 'USD',
+        paymentDate: '2026-03-06',
+        sourceStatus: 'Recebida',
+        paymentState: 'recebido',
+      });
+
+      expect(result.payments[2]).toEqual({
+        provider: 'husky',
+        sourcePaymentId: '1994272',
+        identityConfidence: 'high',
+        payerName: 'Windsketch Inc. Rachel Odonnell',
+        amountCents: 200000,
+        currency: 'USD',
+        paymentDate: '2026-02-20',
+        sourceStatus: 'Recebida',
+        paymentState: 'recebido',
+      });
+
+      expect(result.payments[3]).toEqual({
+        provider: 'husky',
+        sourcePaymentId: '1991862',
+        identityConfidence: 'high',
+        payerName: 'Modular Teams Co',
+        amountCents: 330000,
+        currency: 'USD',
+        paymentDate: '2026-02-13',
+        sourceStatus: 'Recebida',
+        paymentState: 'recebido',
+      });
+
+      expect(result.payments[4]).toEqual({
+        provider: 'husky',
+        sourcePaymentId: '1961376',
+        identityConfidence: 'high',
+        payerName: 'Windsketch Inc. Rachel Odonnell',
+        amountCents: 200000,
+        currency: 'USD',
+        paymentDate: '2026-01-20',
+        sourceStatus: 'Recebida',
+        paymentState: 'recebido',
+      });
+
+      expect(result.payments[5]).toEqual({
+        provider: 'husky',
+        sourcePaymentId: '1946873',
+        identityConfidence: 'high',
+        payerName: 'Modular Teams Co',
+        amountCents: 660000,
+        currency: 'USD',
+        paymentDate: '2025-12-30',
+        sourceStatus: 'Recebida',
+        paymentState: 'recebido',
+      });
+
+      expect(result.payments[6]).toEqual({
+        provider: 'husky',
+        sourcePaymentId: '1938653',
+        identityConfidence: 'high',
+        payerName: 'Windsketch Inc. Rachel Odonnell',
+        amountCents: 200000,
+        currency: 'USD',
+        paymentDate: '2025-12-22',
+        sourceStatus: 'Recebida',
+        paymentState: 'recebido',
+      });
+
+      expect(result.payments[7]).toEqual({
+        provider: 'husky',
+        sourcePaymentId: '1894365',
+        identityConfidence: 'high',
+        payerName: 'Modular Teams Co',
+        amountCents: 330000,
+        currency: 'USD',
+        paymentDate: '2025-11-21',
+        sourceStatus: 'Recebida',
+        paymentState: 'recebido',
+      });
+
+      // Verify every payment has high confidence
+      for (const p of result.payments) {
+        expect(p.identityConfidence).toBe('high');
+        expect(p.paymentState).toBe('recebido');
+      }
+    });
+  });
 });
