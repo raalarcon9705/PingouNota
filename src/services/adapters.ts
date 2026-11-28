@@ -1,5 +1,5 @@
 import type { PaymentProvider } from '../domain/payment';
-import type { ParseResult, PaginationResult } from '../shared/observed-payment';
+import type { ObservedPayment, ParseResult, PaginationResult } from '../shared/observed-payment';
 import { parseAsaasPayments } from '../parsers/asaas-parser';
 import { parseHuskyPayments } from '../parsers/husky-parser';
 
@@ -223,6 +223,48 @@ export async function fetchAsaasPayments(
       },
     };
   }
+}
+
+export async function fetchAsaasPaymentById(
+  paymentId: string,
+  fetchFn: typeof fetch = typeof fetch !== 'undefined' ? fetch : globalThis.fetch,
+): Promise<ObservedPayment | null> {
+  const cleanId = paymentId.replace(/\D/g, '');
+  if (!cleanId) return null;
+
+  const origin =
+    typeof window !== 'undefined' && window.location?.origin && window.location.origin !== 'null'
+      ? window.location.origin
+      : 'https://www.asaas.com';
+
+  const url = `${origin}/paymentList/loadTableContent?id=${cleanId}`;
+  const res = await fetchFn(url, {
+    method: 'GET',
+    headers: {
+      accept: '*/*',
+      'x-requested-with': 'XMLHttpRequest',
+    },
+    credentials: 'same-origin',
+  });
+
+  if (!res.ok) {
+    throw new Error(`Asaas on-demand fetch returned HTTP ${res.status}`);
+  }
+
+  let data: any;
+  try {
+    data = await res.json();
+  } catch {
+    return null;
+  }
+
+  if (!data?.success || typeof data.content !== 'string') {
+    return null;
+  }
+
+  const doc = new DOMParser().parseFromString(data.content, 'text/html');
+  const parsed = parseAsaasPayments(doc);
+  return parsed.payments.find((p) => p.sourcePaymentId === cleanId) || parsed.payments[0] || null;
 }
 
 export const asaasAdapter: ProviderAdapter = {

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   asaasAdapter,
+  fetchAsaasPaymentById,
   fetchAsaasPayments,
   getAsaasNextPage,
   isSupportedAsaasRoute,
@@ -329,6 +330,96 @@ describe('Asaas Adapters & Authenticated Fetch Strategy', () => {
   describe('asaasAdapter integration', () => {
     it('exposes fetchPayments on asaasAdapter', () => {
       expect(asaasAdapter.fetchPayments).toBe(fetchAsaasPayments);
+    });
+  });
+
+  describe('fetchAsaasPaymentById', () => {
+    it('fetches on-demand Asaas payment by ID and parses it', async () => {
+      const fakeHtml = `
+        <atlas-table-row data-payment-id="932162415" href="/payment/show/932162415">
+          <atlas-table-col column-label="Nome">
+            <atlas-text>SERGIVANDO ALAIR MARTINS</atlas-text>
+          </atlas-table-col>
+          <atlas-table-col column-label="Valor">R$ 7,90</atlas-table-col>
+          <atlas-table-col column-label="Data de vencimento">17/10/2026</atlas-table-col>
+        </atlas-table-row>
+      `;
+
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          success: true,
+          content: fakeHtml,
+          totalRecords: 1,
+        }),
+      });
+
+      const payment = await fetchAsaasPaymentById('932162415', fetchMock as any);
+      expect(payment).toBeDefined();
+      expect(payment?.sourcePaymentId).toBe('932162415');
+      expect(payment?.amountCents).toBe(790);
+      expect(payment?.payerName).toBe('SERGIVANDO ALAIR MARTINS');
+    });
+
+    it('returns null when on-demand Asaas fetch returns empty or invalid content', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          success: true,
+          content: '<div>Sem resultados</div>',
+          totalRecords: 0,
+        }),
+      });
+
+      const payment = await fetchAsaasPaymentById('999999999', fetchMock as any);
+      expect(payment).toBeNull();
+    });
+
+    it('throws descriptive error when fetch returns HTTP error status', async () => {
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: false,
+        status: 403,
+      });
+
+      await expect(fetchAsaasPaymentById('932162415', fetchMock as any)).rejects.toThrow(
+        /HTTP 403/,
+      );
+    });
+
+    it('returns null when payment ID has no digits or is empty', async () => {
+      const fetchMock = vi.fn();
+      expect(await fetchAsaasPaymentById('', fetchMock as any)).toBeNull();
+      expect(await fetchAsaasPaymentById('abc', fetchMock as any)).toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('strips non-digits from payment ID and sends request with cleanId', async () => {
+      const fakeHtml = `
+        <atlas-table-row data-payment-id="932162415" href="/payment/show/932162415">
+          <atlas-table-col column-label="Nome"><atlas-text>SERGIVANDO</atlas-text></atlas-table-col>
+          <atlas-table-col column-label="Valor">R$ 7,90</atlas-table-col>
+          <atlas-table-col column-label="Data de vencimento">17/10/2026</atlas-table-col>
+        </atlas-table-row>
+      `;
+      const fetchMock = vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          success: true,
+          content: fakeHtml,
+          totalRecords: 1,
+        }),
+      });
+
+      const payment = await fetchAsaasPaymentById('pay_#932162415!', fetchMock as any);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [calledUrl, calledInit] = fetchMock.mock.calls[0] as [string, RequestInit];
+      expect(calledUrl).toContain('/paymentList/loadTableContent?id=932162415');
+      expect(calledInit.credentials).toBe('same-origin');
+      expect(calledInit.headers).toEqual({
+        accept: '*/*',
+        'x-requested-with': 'XMLHttpRequest',
+      });
+      expect(payment?.sourcePaymentId).toBe('932162415');
     });
   });
 });
