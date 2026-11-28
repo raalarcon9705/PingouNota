@@ -5,10 +5,10 @@ import {
   extractAsaasPaymentId,
   parseAdaflowInvoicesPage,
   parseAdaflowSlideover,
-} from '../src/parsers/adaflow-parser';
+} from '../../src/parsers/adaflow-parser';
 
 describe('Adaflow Parser', () => {
-  const exampleHtmlPath = path.resolve(__dirname, '../refs/adaflow/example.html');
+  const exampleHtmlPath = path.resolve(__dirname, '../../refs/adaflow/example.html');
   const exampleHtml = fs.readFileSync(exampleHtmlPath, 'utf-8');
 
   describe('Real Fixture (refs/adaflow/example.html)', () => {
@@ -157,11 +157,26 @@ describe('Adaflow Parser', () => {
       expect(
         extractAsaasPaymentId('Asaas nº 123 - contrato 2026112001'),
       ).toBe('2026112001');
+    });
 
-      // Preserves raw digits if still < 7 and no fallback exists
+    it('rejects truncated and invalid Asaas payment IDs under 7 digits without nearby fallback', () => {
+      expect(extractAsaasPaymentId('Cobrança Asaas nº 89...')).toBeNull();
+      expect(extractAsaasPaymentId('Cobrança Asaas nº 89')).toBeNull();
+      expect(extractAsaasPaymentId('Asaas #12')).toBeNull();
+      expect(extractAsaasPaymentId('referente à cobrança Asaas nº 1234')).toBeNull();
+      expect(extractAsaasPaymentId('Asaas nº 12345')).toBeNull();
+    });
+
+    it('extracts valid Asaas IDs with 7 or more digits', () => {
       expect(
-        extractAsaasPaymentId('Asaas nº 12345'),
-      ).toBe('12345');
+        extractAsaasPaymentId('referente à cobrança Asaas nº 932162415'),
+      ).toBe('932162415');
+      expect(
+        extractAsaasPaymentId('Cobrança Asaas 89155748'),
+      ).toBe('89155748');
+      expect(
+        extractAsaasPaymentId('89.155.748'),
+      ).toBe('89155748');
     });
 
     it('returns null when no Asaas pattern is found', () => {

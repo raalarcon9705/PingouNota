@@ -86,9 +86,7 @@ export function extractAsaasPaymentId(text: string | null | undefined): string |
       if (fallbackMatch && fallbackMatch[1]) {
         return fallbackMatch[1];
       }
-      if (cleaned.length > 0) {
-        return cleaned;
-      }
+      return null;
     }
   }
 
