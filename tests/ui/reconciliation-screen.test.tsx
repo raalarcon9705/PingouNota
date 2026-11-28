@@ -195,6 +195,13 @@ describe('ReconciliationScreen View', () => {
     fireEvent.click(screen.getByRole('button', { name: /buscar cobrança #777777 no asaas/i }));
     expect(fetchSpy).toHaveBeenCalledWith('777777');
 
+    await waitFor(() => {
+      expect(screen.getByTestId('reconciliation-action-error')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /dispensar aviso de erro/i }));
+    expect(screen.queryByTestId('reconciliation-action-error')).not.toBeInTheDocument();
+
     // Test manual link
     const select = screen.getByLabelText(/vincular a cobrança asaas/i);
     fireEvent.change(select, { target: { value: 'asaas_999' } });

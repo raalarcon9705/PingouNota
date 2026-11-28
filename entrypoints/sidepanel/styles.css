@@ -2964,6 +2964,38 @@ h3 {
   background: var(--color-danger-bg);
 }
 
+.reconciliation-action-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: var(--space-2) var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--color-danger-bg);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-card);
+  color: var(--color-danger);
+  font-size: 0.82rem;
+  font-weight: 500;
+}
+
+.reconciliation-action-error-dismiss {
+  background: none;
+  border: none;
+  color: var(--color-danger);
+  cursor: pointer;
+  font-size: 0.9rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+  line-height: 1;
+  opacity: 0.8;
+  transition: opacity 0.15s ease;
+}
+
+.reconciliation-action-error-dismiss:hover {
+  opacity: 1;
+}
+
 /* Reduced Motion */
 @media (prefers-reduced-motion: reduce) {
   *,

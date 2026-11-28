@@ -93,6 +93,7 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
   const [linkingDeclId, setLinkingDeclId] = useState<number | null>(null);
   const [searchingAsaasId, setSearchingAsaasId] = useState<string | null>(null);
   const [unlinkingKey, setUnlinkingKey] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   // Live query for all payments in Dexie
   const livePayments = useLiveQuery(() => targetDb.payments.toArray(), [targetDb], []);
@@ -246,6 +247,7 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
 
   const handleApproveSuggestion = async (candidate: ReconciliationCandidate) => {
     if (!candidate.suggestedPayment) return;
+    setActionError(null);
     setApprovingId(candidate.declaration.adaflowNfseId);
     try {
       await linkPaymentToNfse({
@@ -259,6 +261,7 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
       });
     } catch (err) {
       console.error('[PingouNota:ReconciliationScreen] Falha ao aprovar união:', err);
+      setActionError('Não foi possível aprovar a união. Tente novamente.');
     } finally {
       setApprovingId(null);
     }
@@ -266,6 +269,7 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
 
   const handleBatchApprove = async () => {
     if (suggestions.length === 0) return;
+    setActionError(null);
     setIsApprovingBatch(true);
     try {
       for (const item of suggestions) {
@@ -283,20 +287,25 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
       }
     } catch (err) {
       console.error('[PingouNota:ReconciliationScreen] Falha ao aprovar em lote:', err);
+      setActionError('Ocorreu um erro ao aprovar algumas sugestões em lote.');
     } finally {
       setIsApprovingBatch(false);
     }
   };
 
   const handleSearchAsaas = async (asaasId: string) => {
+    setActionError(null);
     setSearchingAsaasId(asaasId);
     try {
       const observed = await fetchAsaasPaymentById(asaasId);
       if (observed) {
         await processObservedPayments([observed], new Date().toISOString(), targetDb);
+      } else {
+        setActionError(`Cobrança #${asaasId} não foi encontrada no Asaas.`);
       }
     } catch (err) {
       console.warn('[PingouNota:ReconciliationScreen] Erro ao buscar cobrança no Asaas:', err);
+      setActionError(`Erro ao buscar cobrança #${asaasId}. Verifique se você está autenticado no Asaas.`);
     } finally {
       setSearchingAsaasId(null);
     }
@@ -306,6 +315,7 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
     decl: AdaflowReconciledDeclaration,
     payment: Payment,
   ) => {
+    setActionError(null);
     setLinkingDeclId(decl.adaflowNfseId);
     try {
       await linkPaymentToNfse({
@@ -318,12 +328,14 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
       });
     } catch (err) {
       console.error('[PingouNota:ReconciliationScreen] Falha ao vincular manualmente:', err);
+      setActionError('Falha ao vincular o pagamento. Tente novamente.');
     } finally {
       setLinkingDeclId(null);
     }
   };
 
   const handleUnlinkPayment = async (payment: Payment) => {
+    setActionError(null);
     setUnlinkingKey(payment.recordKey);
     try {
       await unlinkPaymentFromNfse({
@@ -333,6 +345,7 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
       });
     } catch (err) {
       console.error('[PingouNota:ReconciliationScreen] Falha ao desvincular pagamento:', err);
+      setActionError('Falha ao desvincular o pagamento.');
     } finally {
       setUnlinkingKey(null);
     }
@@ -379,6 +392,8 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
             type="button"
             className={`kpi-card kpi-conciliados ${activeSegment === 'conciliados' ? 'kpi-active' : ''}`}
             data-testid="kpi-conciliados"
+            aria-pressed={activeSegment === 'conciliados'}
+            aria-label={`Ver Conciliados (${conciliados.length})`}
             onClick={() => setActiveSegment('conciliados')}
           >
             <span className="kpi-label">Conciliados</span>
@@ -388,6 +403,8 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
             type="button"
             className={`kpi-card kpi-sugestoes ${activeSegment === 'sugestoes' ? 'kpi-active' : ''}`}
             data-testid="kpi-sugestoes"
+            aria-pressed={activeSegment === 'sugestoes'}
+            aria-label={`Ver Sugestões (${suggestions.length})`}
             onClick={() => setActiveSegment('sugestoes')}
           >
             <span className="kpi-label">Sugestões</span>
@@ -397,6 +414,8 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
             type="button"
             className={`kpi-card kpi-pendentes ${activeSegment === 'pendentes' ? 'kpi-active' : ''}`}
             data-testid="kpi-pendentes"
+            aria-pressed={activeSegment === 'pendentes'}
+            aria-label={`Ver Pendentes (${pendentes.length})`}
             onClick={() => setActiveSegment('pendentes')}
           >
             <span className="kpi-label">Pendentes</span>
@@ -404,6 +423,25 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
           </button>
         </div>
       </header>
+
+      {/* Action Error Banner */}
+      {actionError && (
+        <div
+          className="reconciliation-action-error"
+          role="alert"
+          data-testid="reconciliation-action-error"
+        >
+          <span>{actionError}</span>
+          <button
+            type="button"
+            className="reconciliation-action-error-dismiss"
+            aria-label="Dispensar aviso de erro"
+            onClick={() => setActionError(null)}
+          >
+            ✕
+          </button>
+        </div>
+      )}
 
       {/* Segmented Control Navigation */}
       <div className="segmented-control" role="tablist" aria-label="Abas de conciliação">
@@ -485,7 +523,7 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
                     hasConflict={c.hasConflict}
                     onApprove={() => handleApproveSuggestion(c)}
                     onManualPick={() => setActiveSegment('pendentes')}
-                    isApproving={approvingId === c.declaration.adaflowNfseId}
+                    isApproving={isApprovingBatch || approvingId === c.declaration.adaflowNfseId}
                   />
                 ))}
               </div>
