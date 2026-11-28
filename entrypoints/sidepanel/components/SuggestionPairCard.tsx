@@ -39,6 +39,19 @@ export function formatDisplayDate(dateStr?: string | null): string {
   }
 }
 
+export function formatNfseDisplayNumber(decl: {
+  nfseNumber?: string | null;
+  adaflowNfseId: number;
+}): string {
+  return decl.nfseNumber
+    ? decl.nfseNumber.toLowerCase().startsWith('nfse')
+      ? decl.nfseNumber
+      : decl.nfseNumber.startsWith('Nº') || decl.nfseNumber.startsWith('nº')
+        ? `NFSe ${decl.nfseNumber}`
+        : `NFSe Nº ${decl.nfseNumber}`
+    : `NFSe #${decl.adaflowNfseId}`;
+}
+
 export const SuggestionPairCard: React.FC<SuggestionPairCardProps> = ({
   declaration,
   suggestedPayment,
@@ -48,13 +61,7 @@ export const SuggestionPairCard: React.FC<SuggestionPairCardProps> = ({
   onManualPick,
   isApproving = false,
 }) => {
-  const nfseDisplayNumber = declaration.nfseNumber
-    ? declaration.nfseNumber.toLowerCase().startsWith('nfse')
-      ? declaration.nfseNumber
-      : declaration.nfseNumber.startsWith('Nº') || declaration.nfseNumber.startsWith('nº')
-        ? `NFSe ${declaration.nfseNumber}`
-        : `NFSe Nº ${declaration.nfseNumber}`
-    : `NFSe #${declaration.adaflowNfseId}`;
+  const nfseDisplayNumber = formatNfseDisplayNumber(declaration);
 
   const paymentIdDisplay = suggestedPayment.sourcePaymentId
     ? `#${suggestedPayment.sourcePaymentId}`
@@ -161,6 +168,7 @@ export const SuggestionPairCard: React.FC<SuggestionPairCardProps> = ({
           className="btn btn-primary btn-sm suggestion-approve-btn"
           onClick={onApprove}
           disabled={isApproving}
+          aria-label={`Aprovar união para ${nfseDisplayNumber}`}
         >
           {isApproving ? 'Aprovando...' : 'Aprovar União'}
         </button>

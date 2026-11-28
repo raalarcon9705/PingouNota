@@ -1,7 +1,11 @@
 import React, { useState } from 'react';
 import type { Payment } from '../../../src/domain/payment';
 import type { AdaflowReconciledDeclaration } from '../../../src/services/adaflow-scraper';
-import { formatCurrencyPtBr, formatDisplayDate } from './SuggestionPairCard';
+import {
+  formatCurrencyPtBr,
+  formatDisplayDate,
+  formatNfseDisplayNumber,
+} from './SuggestionPairCard';
 
 export type UnmatchedDeclaration = Partial<AdaflowReconciledDeclaration> & {
   adaflowNfseId: number;
@@ -30,13 +34,7 @@ export function UnmatchedNoteCard<T extends UnmatchedPaymentCandidate = Payment>
 }: UnmatchedNoteCardProps<T>): React.ReactElement {
   const [selectedKey, setSelectedKey] = useState<string>('');
 
-  const nfseDisplayNumber = declaration.nfseNumber
-    ? declaration.nfseNumber.toLowerCase().startsWith('nfse')
-      ? declaration.nfseNumber
-      : declaration.nfseNumber.startsWith('Nº') || declaration.nfseNumber.startsWith('nº')
-        ? `NFSe ${declaration.nfseNumber}`
-        : `NFSe Nº ${declaration.nfseNumber}`
-    : `NFSe #${declaration.adaflowNfseId}`;
+  const nfseDisplayNumber = formatNfseDisplayNumber(declaration);
 
   const declAmount = formatCurrencyPtBr(declaration.amountCents);
   const declDate = formatDisplayDate(declaration.date);
@@ -48,6 +46,7 @@ export function UnmatchedNoteCard<T extends UnmatchedPaymentCandidate = Payment>
     const payment = unlinkedPayments.find((p) => p.recordKey === selectedKey);
     if (payment) {
       onManualLink(payment);
+      setSelectedKey('');
     }
   };
 

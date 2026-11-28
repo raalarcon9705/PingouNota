@@ -2347,7 +2347,7 @@ h3 {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  background: var(--system-gray6);
+  background: var(--system-gray5);
   padding: var(--space-3);
   border-radius: 8px;
   font-size: 0.85rem;
@@ -2514,7 +2514,7 @@ h3 {
   flex-direction: column;
   gap: 4px;
   font-size: 0.82rem;
-  background: var(--system-gray6);
+  background: var(--system-gray5);
   padding: var(--space-3);
   border-radius: 8px;
 }
