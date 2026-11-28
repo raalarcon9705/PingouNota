@@ -1,8 +1,14 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import type { Payment } from '../../src/domain/payment';
 import type { ScanProgress } from '../../src/shared/messages';
-import { scanCoordinator, type ScanStatus } from '../../src/services/scan-coordinator';
+import {
+  processObservedPayments,
+  scanCoordinator,
+  type ScanStatus,
+} from '../../src/services/scan-coordinator';
 import { listPayments } from '../../src/storage/payment-repository';
+import { db } from '../../src/storage/database';
+import { fetchAsaasPaymentById } from '../../src/services/adapters';
 import PaymentsScreen, { type PortalSourceState } from './screens/PaymentsScreen';
 import IssueReviewScreen from './screens/IssueReviewScreen';
 import OperationsScreen from './screens/OperationsScreen';
@@ -16,6 +22,8 @@ import {
   getLastReconciliationAudit,
   getProposedTakers,
   getProposedTemplates,
+  linkPaymentToNfse,
+  unlinkPaymentFromNfse,
   RECONCILIATION_AUDIT_STORAGE_KEY,
 } from '../../src/services/adaflow-reconciliation';
 
@@ -244,6 +252,55 @@ export const App: React.FC = () => {
     setReviewPayments(selected);
   };
 
+  const unlinkedPayments = useMemo(
+    () =>
+      payments.filter(
+        (p) =>
+          p.linkedAdaflowId == null &&
+          p.linkedNfseNumber == null &&
+          p.declarationState !== 'marcado_localmente' &&
+          p.declarationState !== 'emitida_adaflow',
+      ),
+    [payments],
+  );
+
+  const handleLinkPaymentToNote = async (
+    adaflowNfseId: number | undefined,
+    nfseNumber: string,
+    payment: Payment,
+  ) => {
+    await linkPaymentToNfse({
+      provider: payment.provider,
+      recordKey: payment.recordKey,
+      nfseNumber,
+      adaflowNfseId,
+      method: 'manual_link',
+      dbInstance: db,
+    });
+    await loadData();
+  };
+
+  const handleSearchAsaasPayment = async (asaasId: string) => {
+    try {
+      const observed = await fetchAsaasPaymentById(asaasId);
+      if (observed) {
+        await processObservedPayments([observed], new Date().toISOString(), db);
+        await loadData();
+      }
+    } catch (err) {
+      console.warn('[PingouNota:App] Erro ao buscar cobrança no Asaas:', err);
+    }
+  };
+
+  const handleUnlinkPayment = async (payment: Payment) => {
+    await unlinkPaymentFromNfse({
+      provider: payment.provider,
+      recordKey: payment.recordKey,
+      dbInstance: db,
+    });
+    await loadData();
+  };
+
   return (
     <main className="panel" role="main">
       <header className="panel-header">
@@ -373,6 +430,11 @@ export const App: React.FC = () => {
                 onLocalMark={handleLocalMark}
                 onIssueAdaflow={handleIssueAdaflow}
                 onRefresh={loadData}
+                unlinkedPayments={unlinkedPayments}
+                onLinkPaymentToNote={handleLinkPaymentToNote}
+                onSearchAsaasPayment={handleSearchAsaasPayment}
+                onUnlinkPayment={handleUnlinkPayment}
+                onNavigateReconciliation={() => setActiveTab('conciliacao')}
               />
             )}
           </div>
