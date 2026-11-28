@@ -1046,6 +1046,97 @@ h3 {
   margin-bottom: var(--space-2);
 }
 
+/* Link NFSe Dialog */
+.link-nfse-dialog {
+  max-width: 460px;
+}
+
+.link-nfse-summary {
+  background: var(--color-background);
+  border-radius: var(--radius-card);
+  padding: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.summary-single-payment,
+.summary-multiple-payments {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.link-nfse-choice-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.link-nfse-choice-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-input);
+  background-color: var(--color-surface);
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.link-nfse-choice-card:hover {
+  background-color: var(--color-surface-hover);
+}
+
+.link-nfse-choice-card.selected {
+  border-color: var(--color-accent);
+  background-color: var(--color-surface-selected);
+}
+
+.choice-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.choice-title {
+  font-size: 0.9rem;
+  font-weight: 500;
+  color: var(--color-text);
+}
+
+.choice-content {
+  margin-left: 24px;
+}
+
+.link-nfse-select,
+.link-nfse-input {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-input);
+  background-color: var(--color-surface);
+  color: var(--color-text);
+  font-size: 0.85rem;
+  font-family: inherit;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  box-sizing: border-box;
+}
+
+.link-nfse-select:focus,
+.link-nfse-input:focus {
+  border-color: var(--color-focus);
+  box-shadow: 0 0 0 2px rgba(0, 122, 255, 0.2);
+}
+
+.link-nfse-select:disabled,
+.link-nfse-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 /* Subscreens (Modelos, Tomadores, Configurações) */
 .subscreen-container {
   padding: var(--space-4);

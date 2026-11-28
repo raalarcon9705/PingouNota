@@ -780,5 +780,42 @@ describe('PaymentsScreen & UI Components', () => {
       expect(screen.getByText('Tomador: Alpha Tech')).toBeInTheDocument();
       expect(screen.getByText('891557')).toBeInTheDocument();
     });
+
+    it('shows "Vincular a NFSe" button in selection bar when onLinkPaymentToNote is provided and opens dialog on click', () => {
+      const handleLink = vi.fn().mockResolvedValue(undefined);
+      render(
+        <PaymentsScreen
+          payments={syntheticPayments}
+          onLinkPaymentToNote={handleLink}
+        />,
+      );
+
+      // Select an eligible payment
+      const checkbox = screen.getByRole('checkbox', {
+        name: 'Selecionar pagamento de Cliente Alfa BRL',
+      });
+      fireEvent.click(checkbox);
+
+      const linkBtn = screen.getByTestId('link-nfse-selection-btn');
+      expect(linkBtn).toBeInTheDocument();
+      expect(linkBtn).toHaveTextContent('Vincular a NFSe');
+
+      // Click button to open dialog
+      fireEvent.click(linkBtn);
+
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+      expect(screen.getByText('Vincular Pagamento a NFSe')).toBeInTheDocument();
+
+      // Enter manual NFSe number and confirm
+      const manualInput = screen.getByRole('textbox', { name: /número da nfse/i });
+      fireEvent.change(manualInput, { target: { value: 'Nº 67' } });
+
+      const confirmBtn = screen.getByRole('button', { name: /confirmar vínculo/i });
+      fireEvent.click(confirmBtn);
+
+      expect(handleLink).toHaveBeenCalledWith(undefined, 'Nº 67', expect.objectContaining({
+        recordKey: 'pay_rec_undeclared_brl',
+      }));
+    });
   });
 });

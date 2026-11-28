@@ -22,6 +22,7 @@ import PaymentRow, {
 } from '../components/PaymentRow';
 import ScanStatus, { type PortalSourceState } from '../components/ScanStatus';
 import ReconciliationCard from '../components/ReconciliationCard';
+import LinkNfseDialog from '../components/LinkNfseDialog';
 export type { PortalSourceState };
 
 export interface PaymentSummary {
@@ -105,6 +106,14 @@ export interface PaymentsScreenProps {
   onRefresh?: () => void;
   syncState?: AdaflowSyncState | null;
   audit?: ReconciliationAuditRecord | null;
+  unlinkedPayments?: Payment[];
+  onLinkPaymentToNote?: (
+    adaflowNfseId: number | undefined,
+    nfseNumber: string,
+    payment: Payment,
+  ) => Promise<void> | void;
+  onSearchAsaasPayment?: (asaasId: string) => Promise<void> | void;
+  onNavigateReconciliation?: () => void;
 }
 
 export const PaymentsScreen: React.FC<PaymentsScreenProps> = ({
@@ -121,6 +130,10 @@ export const PaymentsScreen: React.FC<PaymentsScreenProps> = ({
   onRefresh,
   syncState: controlledSyncState,
   audit: controlledAudit,
+  unlinkedPayments,
+  onLinkPaymentToNote,
+  onSearchAsaasPayment,
+  onNavigateReconciliation,
 }) => {
   const [internalPayments, setInternalPayments] = useState<Payment[]>([]);
   const [internalLoading, setInternalLoading] = useState<boolean>(
@@ -130,6 +143,7 @@ export const PaymentsScreen: React.FC<PaymentsScreenProps> = ({
   const [internalSyncState, setInternalSyncState] = useState<AdaflowSyncState | null>(null);
   const [filters, setFilters] = useState<FilterState>(initialFilterState);
   const [selectedRecordKeys, setSelectedRecordKeys] = useState<Set<string>>(new Set());
+  const [isLinkDialogOpen, setIsLinkDialogOpen] = useState<boolean>(false);
 
   const selectAllRef = useRef<HTMLInputElement>(null);
 
@@ -289,6 +303,16 @@ export const PaymentsScreen: React.FC<PaymentsScreenProps> = ({
     [rawPayments, selectedRecordKeys],
   );
 
+  const unmatchedAuditNotes = useMemo(() => {
+    const raw = audit?.details?.filter((d) => d.requiresManualAction) ?? [];
+    const seen = new Set<number>();
+    return raw.filter((item) => {
+      if (seen.has(item.adaflowNfseId)) return false;
+      seen.add(item.adaflowNfseId);
+      return true;
+    });
+  }, [audit]);
+
   return (
     <div className="payments-screen" data-testid="payments-screen">
       <ScanStatus
@@ -304,6 +328,19 @@ export const PaymentsScreen: React.FC<PaymentsScreenProps> = ({
       <ReconciliationCard
         syncState={syncState}
         audit={audit}
+        unlinkedPayments={unlinkedPayments}
+        onLinkPaymentToNote={
+          onLinkPaymentToNote
+            ? (adaflowNfseId, nfseNumber, payment) =>
+                onLinkPaymentToNote(
+                  adaflowNfseId,
+                  nfseNumber || String(adaflowNfseId),
+                  payment,
+                )
+            : undefined
+        }
+        onSearchAsaasPayment={onSearchAsaasPayment}
+        onNavigateReconciliation={onNavigateReconciliation}
         onRefresh={() => {
           loadReconciliationData();
           onRefresh?.();
@@ -459,6 +496,17 @@ export const PaymentsScreen: React.FC<PaymentsScreenProps> = ({
             </span>
           </div>
           <div className="selection-bar-actions">
+            {onLinkPaymentToNote && (
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setIsLinkDialogOpen(true)}
+                aria-label="Vincular a NFSe"
+                data-testid="link-nfse-selection-btn"
+              >
+                Vincular a NFSe
+              </button>
+            )}
             <button
               type="button"
               className="btn btn-secondary"
@@ -477,6 +525,23 @@ export const PaymentsScreen: React.FC<PaymentsScreenProps> = ({
             </button>
           </div>
         </aside>
+      )}
+
+      {isLinkDialogOpen && (
+        <LinkNfseDialog
+          isOpen={isLinkDialogOpen}
+          payments={selectedPayments}
+          unmatchedNotes={unmatchedAuditNotes}
+          onClose={() => setIsLinkDialogOpen(false)}
+          onConfirm={async (target) => {
+            if (onLinkPaymentToNote) {
+              for (const payment of selectedPayments) {
+                await onLinkPaymentToNote(target.adaflowNfseId, target.nfseNumber, payment);
+              }
+            }
+            setSelectedRecordKeys(new Set());
+          }}
+        />
       )}
     </div>
   );
