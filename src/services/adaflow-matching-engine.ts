@@ -16,6 +16,8 @@ export interface ReconciliationCandidate {
   status: 'exact' | 'suggested' | 'unmatched';
 }
 
+const CORPORATE_STOP_WORDS = new Set(['ltda', 'eireli', 'epp', 'servicos']);
+
 function normalizeTokens(str?: string | null): Set<string> {
   if (!str) return new Set();
   return new Set(
@@ -25,7 +27,7 @@ function normalizeTokens(str?: string | null): Set<string> {
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9\s]/g, ' ')
       .split(/\s+/)
-      .filter((t) => t.length > 2 && !['ltda', 'eireli', 'me', 'sa', 's/a', 'servicos'].includes(t)),
+      .filter((t) => t.length > 2 && !CORPORATE_STOP_WORDS.has(t)),
   );
 }
 
@@ -73,8 +75,21 @@ export function calculateMatchScore(
   decl: AdaflowReconciledDeclaration,
   payment: Payment,
 ): MatchScoreResult {
-  // 1. Exact ID match
-  if (decl.asaasPaymentId && payment.sourcePaymentId && decl.asaasPaymentId === payment.sourcePaymentId) {
+  const declId = decl.asaasPaymentId?.trim();
+  const paymentId = payment.sourcePaymentId?.trim();
+
+  // 1. Conflicting explicit IDs disqualification:
+  // If both are non-empty strings and do not match, return score 0
+  if (declId && paymentId && declId !== paymentId) {
+    return {
+      score: 0,
+      isExactMatch: false,
+      reasons: [],
+    };
+  }
+
+  // 1b. Exact ID match
+  if (declId && paymentId && declId === paymentId) {
     return {
       score: 100,
       isExactMatch: true,
@@ -114,15 +129,22 @@ export function calculateMatchScore(
     }
   }
 
-  // 4. Name similarity (+20)
-  const sim = calculateNameSimilarity(decl.takerName, payment.payerName);
+  // 4. Name similarity (+20) or contradictory penalty (-25)
+  const takerName = decl.takerName?.trim();
+  const payerName = payment.payerName?.trim();
+  const hasBothNames = Boolean(takerName && payerName);
+  const sim = calculateNameSimilarity(takerName, payerName);
+
   if (sim >= 0.5) {
     score += 20;
     reasons.push('name_similarity');
+  } else if (hasBothNames && sim === 0) {
+    // Both names are provided but have zero similarity (contradictory)
+    score -= 25;
   }
 
   return {
-    score: Math.min(100, score),
+    score: Math.max(0, Math.min(100, score)),
     isExactMatch: false,
     reasons,
   };
@@ -137,8 +159,9 @@ export function findBestMatchCandidates(
 
   const results: ReconciliationCandidate[] = declarations.map((decl) => {
     // Check exact first
-    if (decl.asaasPaymentId) {
-      const exact = unlinkedPayments.find((p) => p.sourcePaymentId === decl.asaasPaymentId);
+    const declId = decl.asaasPaymentId?.trim();
+    if (declId) {
+      const exact = unlinkedPayments.find((p) => p.sourcePaymentId?.trim() === declId);
       if (exact) {
         paymentUsageCount.set(exact.recordKey, (paymentUsageCount.get(exact.recordKey) || 0) + 1);
         return {

@@ -88,4 +88,108 @@ describe('Adaflow Matching Engine', () => {
     expect(candidates[0]?.hasConflict).toBe(true);
     expect(candidates[1]?.hasConflict).toBe(true);
   });
+
+  it('returns score 0 when explicit Asaas IDs conflict even if amount, date, and name match', () => {
+    const declConflictingId: AdaflowReconciledDeclaration = {
+      ...baseDecl,
+      asaasPaymentId: '111111111',
+    };
+    const paymentDifferentId: Payment = {
+      ...basePayment,
+      sourcePaymentId: '222222222',
+    };
+
+    const result = calculateMatchScore(declConflictingId, paymentDifferentId);
+    expect(result.score).toBe(0);
+    expect(result.isExactMatch).toBe(false);
+    expect(result.reasons).toEqual([]);
+  });
+
+  it('does not exceed threshold and does not produce a suggestion when amount and date match but names contradict', () => {
+    const declContradictoryName: AdaflowReconciledDeclaration = {
+      ...baseDecl,
+      asaasPaymentId: '',
+      takerName: 'Empresa Totalmente Estranha',
+    };
+    const paymentAnotherName: Payment = {
+      ...basePayment,
+      sourcePaymentId: '',
+      payerName: 'Carlos Roberto Pereira',
+    };
+
+    const scoreResult = calculateMatchScore(declContradictoryName, paymentAnotherName);
+    // Amount match (+50) + same date (+30) - penalty (25) = 55 (< 70)
+    expect(scoreResult.score).toBeLessThan(70);
+
+    const candidates = findBestMatchCandidates([declContradictoryName], [paymentAnotherName], 70);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]?.status).toBe('unmatched');
+    expect(candidates[0]?.suggestedPayment).toBeNull();
+  });
+
+  it('ranks candidates and selects the one with the highest score when multiple candidates exist', () => {
+    const decl: AdaflowReconciledDeclaration = {
+      ...baseDecl,
+      asaasPaymentId: '',
+      takerName: 'SERGIVANDO ALAIR MARTINS',
+      amountCents: 790,
+      date: '17/10/2026',
+    };
+
+    // Candidate 1: amount match (+50), date within 3 days (+20), name match (+20) = 90
+    const payment1: Payment = {
+      ...basePayment,
+      recordKey: 'pay_close_date',
+      sourcePaymentId: '',
+      paymentDate: '2026-10-15', // 2 days diff
+      payerName: 'SERGIVANDO ALAIR MARTINS',
+      amountCents: 790,
+    };
+
+    // Candidate 2: amount match (+50), exact same day (+30), name match (+20) = 100
+    const payment2: Payment = {
+      ...basePayment,
+      recordKey: 'pay_exact_date',
+      sourcePaymentId: '',
+      paymentDate: '2026-10-17', // 0 days diff
+      payerName: 'SERGIVANDO ALAIR MARTINS',
+      amountCents: 790,
+    };
+
+    // Candidate 3: date within 7 days (+10), amount (+50), name (+20) = 80
+    const payment3: Payment = {
+      ...basePayment,
+      recordKey: 'pay_week_diff',
+      sourcePaymentId: '',
+      paymentDate: '2026-10-11', // 6 days diff
+      payerName: 'SERGIVANDO ALAIR MARTINS',
+      amountCents: 790,
+    };
+
+    // Pass in order payment1 (score 90), payment2 (score 100), payment3 (score 80)
+    const candidates = findBestMatchCandidates([decl], [payment1, payment2, payment3], 70);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]?.status).toBe('suggested');
+    expect(candidates[0]?.suggestedPayment?.recordKey).toBe('pay_exact_date');
+    expect(candidates[0]?.matchScore).toBe(100);
+
+    // Also verify if payment2 came first in array, it still selects payment2
+    const candidatesReversed = findBestMatchCandidates([decl], [payment2, payment1, payment3], 70);
+    expect(candidatesReversed[0]?.suggestedPayment?.recordKey).toBe('pay_exact_date');
+  });
+
+  it('normalizes corporate stop words including epp and ltda', () => {
+    const declEpp: AdaflowReconciledDeclaration = {
+      ...baseDecl,
+      asaasPaymentId: '',
+      takerName: 'Alpha Beta Gamma EPP',
+    };
+    const paymentLtda: Payment = {
+      ...basePayment,
+      sourcePaymentId: '',
+      payerName: 'Alpha Beta Gamma LTDA',
+    };
+    const result = calculateMatchScore(declEpp, paymentLtda);
+    expect(result.reasons).toContain('name_similarity');
+  });
 });
