@@ -230,34 +230,10 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
               data-testid="audit-warning-box"
             >
               <div className="audit-warning-header">
-                <div className="audit-warning-text-group">
+                <div className="audit-warning-top-bar">
                   <div className="audit-warning-title">
                     ⚠️ {unmatchedCount} nota(s) requerem atenção manual
                   </div>
-                  <p className="audit-warning-desc">
-                    Algumas notas emitidas na Adaflow não foram encontradas nos pagamentos do Asaas.
-                  </p>
-                </div>
-                <div className="audit-warning-actions">
-                  {onNavigateReconciliation && (
-                    <button
-                      type="button"
-                      className="btn btn-primary btn-sm btn-nav-reconciliation"
-                      onClick={onNavigateReconciliation}
-                      data-testid="navigate-reconciliation-btn"
-                    >
-                      Abrir na Conciliação
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => setIsExpanded((prev) => !prev)}
-                    aria-expanded={isExpanded}
-                    data-testid="toggle-unmatched-details-btn"
-                  >
-                    {isExpanded ? 'Ocultar' : `Ver detalhes (${unmatchedCount})`}
-                  </button>
                   {onDismissAuditWarning && (
                     <button
                       type="button"
@@ -271,6 +247,30 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                       ✕
                     </button>
                   )}
+                </div>
+                <p className="audit-warning-desc">
+                  Algumas notas emitidas na Adaflow não foram encontradas nos pagamentos do Asaas.
+                </p>
+                <div className="audit-warning-actions">
+                  {onNavigateReconciliation && (
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm btn-nav-reconciliation"
+                      onClick={onNavigateReconciliation}
+                      data-testid="navigate-reconciliation-btn"
+                    >
+                      Abrir na Conciliação
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-secondary btn-sm btn-toggle-details"
+                    onClick={() => setIsExpanded((prev) => !prev)}
+                    aria-expanded={isExpanded}
+                    data-testid="toggle-unmatched-details-btn"
+                  >
+                    {isExpanded ? 'Ocultar' : `Ver detalhes (${unmatchedCount})`}
+                  </button>
                 </div>
               </div>
 
