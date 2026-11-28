@@ -112,6 +112,7 @@ export interface PaymentsScreenProps {
     nfseNumber: string,
     payment: Payment,
   ) => Promise<void> | void;
+  onUnlinkPayment?: (payment: Payment) => Promise<void> | void;
   onSearchAsaasPayment?: (asaasId: string) => Promise<void> | void;
   onNavigateReconciliation?: () => void;
 }
@@ -132,6 +133,7 @@ export const PaymentsScreen: React.FC<PaymentsScreenProps> = ({
   audit: controlledAudit,
   unlinkedPayments,
   onLinkPaymentToNote,
+  onUnlinkPayment,
   onSearchAsaasPayment,
   onNavigateReconciliation,
 }) => {
@@ -473,6 +475,7 @@ export const PaymentsScreen: React.FC<PaymentsScreenProps> = ({
                 payment={payment}
                 isSelected={selectedRecordKeys.has(getPaymentCompositeKey(payment))}
                 onToggleSelect={handleToggleSelectRow}
+                onUnlink={onUnlinkPayment}
               />
             ))}
           </div>

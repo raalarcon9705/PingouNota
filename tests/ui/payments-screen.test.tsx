@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, within, waitFor } from '@testing-library/react';
 import type { Payment } from '../../src/domain/payment';
 import PaymentsScreen, {
   calculatePaymentSummary,
@@ -816,6 +816,75 @@ describe('PaymentsScreen & UI Components', () => {
       expect(handleLink).toHaveBeenCalledWith(undefined, 'Nº 67', expect.objectContaining({
         recordKey: 'pay_rec_undeclared_brl',
       }));
+    });
+
+    it('renders badge-linked-nfse with NFSe number when payment has linkedNfseNumber', () => {
+      const paymentWithLinkedNfse: Payment = {
+        provider: 'asaas',
+        recordKey: 'pay_linked_67',
+        sourcePaymentId: 'pay_linked_67_id',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Cliente Vinculado',
+        amountCents: 120000,
+        currency: 'BRL',
+        paymentDate: '2026-11-20',
+        sourceStatus: 'RECEIVED',
+        paymentState: 'recebido',
+        declarationState: 'marcado_localmente',
+        lastObservedAt: '2026-11-20T10:00:00Z',
+        manualDeclaredAt: '2026-11-20T10:00:00Z',
+        linkedNfseNumber: 'Nº 67',
+      };
+
+      render(<PaymentsScreen payments={[paymentWithLinkedNfse]} />);
+
+      const badge = document.querySelector('.badge-linked-nfse');
+      expect(badge).toBeInTheDocument();
+      expect(badge).toHaveTextContent('NFSe Nº 67');
+    });
+
+    it('calls onUnlinkPayment when clicking "Desvincular" button on linked payment row', async () => {
+      const handleUnlink = vi.fn().mockResolvedValue(undefined);
+      const paymentWithLinkedNfse: Payment = {
+        provider: 'asaas',
+        recordKey: 'pay_linked_67',
+        sourcePaymentId: 'pay_linked_67_id',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Cliente Vinculado',
+        amountCents: 120000,
+        currency: 'BRL',
+        paymentDate: '2026-11-20',
+        sourceStatus: 'RECEIVED',
+        paymentState: 'recebido',
+        declarationState: 'marcado_localmente',
+        lastObservedAt: '2026-11-20T10:00:00Z',
+        manualDeclaredAt: '2026-11-20T10:00:00Z',
+        linkedNfseNumber: 'Nº 67',
+      };
+
+      render(
+        <PaymentsScreen
+          payments={[paymentWithLinkedNfse]}
+          onUnlinkPayment={handleUnlink}
+        />,
+      );
+
+      const unlinkBtn = screen.getByRole('button', {
+        name: 'Desvincular nota Nº 67 do pagamento',
+      });
+      expect(unlinkBtn).toBeInTheDocument();
+      expect(unlinkBtn).toHaveTextContent('Desvincular');
+
+      fireEvent.click(unlinkBtn);
+
+      await waitFor(() => {
+        expect(handleUnlink).toHaveBeenCalledTimes(1);
+      });
+      expect(handleUnlink).toHaveBeenCalledWith(paymentWithLinkedNfse);
     });
   });
 });

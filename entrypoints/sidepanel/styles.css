@@ -628,6 +628,48 @@ h3 {
   color: var(--color-text-muted);
 }
 
+.badge-linked-nfse {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  background-color: var(--color-info-bg);
+  color: var(--color-accent);
+  border: 1px solid rgba(0, 122, 255, 0.25);
+  font-weight: 600;
+}
+
+.btn-unlink-row {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 8px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.3;
+  color: var(--color-text-secondary);
+  background-color: var(--color-background);
+  border: 1px solid var(--color-separator);
+  border-radius: var(--radius-badge);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn-unlink-row:hover:not(:disabled) {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+  background-color: var(--color-danger-bg);
+}
+
+.btn-unlink-row:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.btn-unlink-row:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .payment-alert-line {
   margin-top: var(--space-1);
 }

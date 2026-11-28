@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { DeclarationState, Payment } from '../../../src/domain/payment';
 
 export interface SelectionEligibility {
@@ -110,13 +110,29 @@ export interface PaymentRowProps {
   payment: Payment;
   isSelected: boolean;
   onToggleSelect: (compositeKey: string) => void;
+  onUnlink?: (payment: Payment) => Promise<void> | void;
 }
 
 export const PaymentRow: React.FC<PaymentRowProps> = ({
   payment,
   isSelected,
   onToggleSelect,
+  onUnlink,
 }) => {
+  const [isUnlinking, setIsUnlinking] = useState(false);
+
+  const handleUnlink = async () => {
+    if (!onUnlink) return;
+    try {
+      setIsUnlinking(true);
+      await onUnlink(payment);
+    } catch (err) {
+      console.error('[PingouNota] Erro ao desvincular pagamento:', err);
+    } finally {
+      setIsUnlinking(false);
+    }
+  };
+
   const compositeKey = `${payment.provider}:${payment.recordKey}`;
   const eligibility = getSelectionEligibility(payment);
   const payer = payment.payerName || 'Pagador não identificado';
@@ -191,6 +207,29 @@ export const PaymentRow: React.FC<PaymentRowProps> = ({
             >
               {declarationLabel}
             </span>
+            {payment.linkedNfseNumber && (
+              <span
+                className="badge badge-linked-nfse"
+                title={`NFSe: ${payment.linkedNfseNumber}`}
+                aria-label={`NFSe: ${payment.linkedNfseNumber}`}
+              >
+                📄 NFSe {payment.linkedNfseNumber}
+              </span>
+            )}
+            {payment.linkedNfseNumber && onUnlink && (
+              <button
+                type="button"
+                className="btn-unlink-row"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleUnlink();
+                }}
+                disabled={isUnlinking}
+                aria-label={`Desvincular nota ${payment.linkedNfseNumber} do pagamento`}
+              >
+                {isUnlinking ? 'Desvinculando...' : 'Desvincular'}
+              </button>
+            )}
           </div>
         </div>
 
