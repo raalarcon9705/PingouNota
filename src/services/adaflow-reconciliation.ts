@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { db, type PingouNotaDB } from '../storage/database';
+import type { PaymentProvider, ReconciliationMethod } from '../domain/payment';
 import type { TakerProfile } from '../domain/taker';
 import type { ServiceTemplate } from '../domain/template';
 import { saveTaker } from './takers';
@@ -703,4 +704,62 @@ export async function reconcileAdaflowDeclarations(
     declarationsFound: totalDeclarationsFound,
     audit,
   };
+}
+
+export interface LinkPaymentToNfseParams {
+  provider: PaymentProvider;
+  recordKey: string;
+  nfseNumber?: string;
+  adaflowNfseId?: number;
+  method: ReconciliationMethod;
+  matchScore?: number;
+  dbInstance?: PingouNotaDB;
+}
+
+export interface UnlinkPaymentFromNfseParams {
+  provider: PaymentProvider;
+  recordKey: string;
+  dbInstance?: PingouNotaDB;
+}
+
+/**
+ * Links a payment to an NFSe declaration in Dexie atomically with audit metadata.
+ */
+export async function linkPaymentToNfse(params: LinkPaymentToNfseParams): Promise<void> {
+  const targetDb = params.dbInstance || db;
+  await targetDb.transaction('rw', targetDb.payments, async () => {
+    const payment = await targetDb.payments.get([params.provider, params.recordKey]);
+    if (!payment) {
+      throw new Error(`Payment [${params.provider}, ${params.recordKey}] not found`);
+    }
+    payment.declarationState = 'marcado_localmente';
+    payment.manualDeclaredAt = new Date().toISOString();
+    payment.linkedNfseNumber = params.nfseNumber;
+    payment.linkedAdaflowId = params.adaflowNfseId;
+    payment.reconciliationMethod = params.method;
+    payment.reconciledAt = new Date().toISOString();
+    if (params.matchScore !== undefined) {
+      payment.matchScore = params.matchScore;
+    }
+    await targetDb.payments.put(payment);
+  });
+}
+
+/**
+ * Unlinks a payment from an NFSe declaration in Dexie atomically, reverting state and clearing audit metadata.
+ */
+export async function unlinkPaymentFromNfse(params: UnlinkPaymentFromNfseParams): Promise<void> {
+  const targetDb = params.dbInstance || db;
+  await targetDb.transaction('rw', targetDb.payments, async () => {
+    const payment = await targetDb.payments.get([params.provider, params.recordKey]);
+    if (!payment) return;
+    payment.declarationState = 'nao_declarado';
+    payment.manualDeclaredAt = null;
+    delete payment.linkedNfseNumber;
+    delete payment.linkedAdaflowId;
+    delete payment.reconciliationMethod;
+    delete payment.reconciledAt;
+    delete payment.matchScore;
+    await targetDb.payments.put(payment);
+  });
 }

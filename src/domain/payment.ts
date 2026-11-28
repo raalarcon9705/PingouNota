@@ -10,6 +10,8 @@ export type DeclarationState =
   | 'falha_adaflow'
   | 'cancelada_adaflow';
 
+export type ReconciliationMethod = 'exact_id' | 'user_approved_suggestion' | 'manual_link';
+
 export interface Payment {
   provider: PaymentProvider;
   recordKey: string;
@@ -28,6 +30,11 @@ export interface Payment {
   manualDeclaredAt: string | null;
   reversalFlaggedForReview?: boolean;
   linkedNfseOperationId?: string | null;
+  linkedNfseNumber?: string;
+  linkedAdaflowId?: number;
+  reconciliationMethod?: ReconciliationMethod;
+  reconciledAt?: string;
+  matchScore?: number;
 }
 
 export const paymentProviderSchema = z.enum(['asaas', 'husky']);
@@ -48,6 +55,12 @@ export const declarationStateSchema = z.enum([
   'cancelada_adaflow',
 ]);
 
+export const reconciliationMethodSchema = z.enum([
+  'exact_id',
+  'user_approved_suggestion',
+  'manual_link',
+]);
+
 export const paymentSchema = z.object({
   provider: paymentProviderSchema,
   recordKey: z.string().min(1),
@@ -66,4 +79,9 @@ export const paymentSchema = z.object({
   manualDeclaredAt: z.string().nullable(),
   reversalFlaggedForReview: z.boolean().optional(),
   linkedNfseOperationId: z.string().nullable().optional(),
+  linkedNfseNumber: z.string().optional(),
+  linkedAdaflowId: z.number().optional(),
+  reconciliationMethod: reconciliationMethodSchema.optional(),
+  reconciledAt: z.string().optional(),
+  matchScore: z.number().optional(),
 });

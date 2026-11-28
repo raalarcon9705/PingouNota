@@ -13,6 +13,8 @@ import {
   reconcileAdaflowDeclarations,
   _resetMemoryAuditForTesting,
   type AdaflowReconciledDeclaration,
+  linkPaymentToNfse,
+  unlinkPaymentFromNfse,
 } from '../src/services/adaflow-reconciliation';
 import { extensionMessageSchema } from '../src/shared/messages';
 
@@ -871,6 +873,82 @@ describe('Adaflow Reconciliation Service', () => {
       } finally {
         (globalThis as unknown as { chrome: unknown }).chrome = originalChrome;
       }
+    });
+  });
+
+  describe('linkPaymentToNfse and unlinkPaymentFromNfse', () => {
+    it('links payment to NFSe and marks it localmente with audit metadata', async () => {
+      const db = createDatabase('test_db_link');
+      await db.payments.put({
+        provider: 'asaas',
+        recordKey: 'asaas_932162415',
+        sourcePaymentId: '932162415',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: null,
+        paymentDate: null,
+        amountCents: 790,
+        currency: 'BRL',
+        sourceStatus: 'Recebido',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: new Date().toISOString(),
+        manualDeclaredAt: null,
+      });
+
+      await linkPaymentToNfse({
+        provider: 'asaas',
+        recordKey: 'asaas_932162415',
+        nfseNumber: 'Nº 78',
+        adaflowNfseId: 134525,
+        method: 'user_approved_suggestion',
+        matchScore: 95,
+        dbInstance: db,
+      });
+
+      const linked = await db.payments.get(['asaas', 'asaas_932162415']);
+      expect(linked?.declarationState).toBe('marcado_localmente');
+      expect(linked?.linkedNfseNumber).toBe('Nº 78');
+      expect(linked?.linkedAdaflowId).toBe(134525);
+      expect(linked?.reconciliationMethod).toBe('user_approved_suggestion');
+      expect(linked?.matchScore).toBe(95);
+    });
+
+    it('unlinks payment reverting to nao_declarado and clearing metadata', async () => {
+      const db = createDatabase('test_db_unlink');
+      await db.payments.put({
+        provider: 'asaas',
+        recordKey: 'asaas_932162415',
+        sourcePaymentId: '932162415',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: null,
+        paymentDate: null,
+        amountCents: 790,
+        currency: 'BRL',
+        sourceStatus: 'Recebido',
+        paymentState: 'recebido',
+        declarationState: 'marcado_localmente',
+        linkedNfseNumber: 'Nº 78',
+        linkedAdaflowId: 134525,
+        reconciliationMethod: 'manual_link',
+        lastObservedAt: new Date().toISOString(),
+        manualDeclaredAt: new Date().toISOString(),
+      });
+
+      await unlinkPaymentFromNfse({
+        provider: 'asaas',
+        recordKey: 'asaas_932162415',
+        dbInstance: db,
+      });
+
+      const unlinked = await db.payments.get(['asaas', 'asaas_932162415']);
+      expect(unlinked?.declarationState).toBe('nao_declarado');
+      expect(unlinked?.linkedNfseNumber).toBeUndefined();
+      expect(unlinked?.linkedAdaflowId).toBeUndefined();
+      expect(unlinked?.reconciliationMethod).toBeUndefined();
     });
   });
 });
