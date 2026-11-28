@@ -4,8 +4,10 @@ import App from '../../entrypoints/sidepanel/App';
 import { db } from '../../src/storage/database';
 import {
   _resetProposedForTesting,
+  _resetMemoryAuditForTesting,
   saveProposedTakers,
   saveProposedTemplates,
+  saveLastReconciliationAudit,
 } from '../../src/services/adaflow-reconciliation';
 
 describe('App Navigation and Tab Integration', () => {
@@ -14,15 +16,19 @@ describe('App Navigation and Tab Integration', () => {
     await db.templates.clear();
     await db.takers.clear();
     _resetProposedForTesting();
+    _resetMemoryAuditForTesting();
   });
 
-  it('renders tab navigation with Pagamentos, Operações, Modelos, Tomadores, Configurações', async () => {
+  it('renders tab navigation with Pagamentos, Operações, Modelos, Tomadores, Conciliação, Configurações', async () => {
     render(<App />);
 
     expect(screen.getByRole('tab', { name: 'Pagamentos' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Operações' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Modelos' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Tomadores' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('tab', { name: 'Conciliação' }),
+    ).toBeInTheDocument();
     expect(
       screen.getByRole('tab', { name: 'Configurações' }),
     ).toBeInTheDocument();
@@ -68,6 +74,16 @@ describe('App Navigation and Tab Integration', () => {
       'true',
     );
 
+    // Switch to Conciliação
+    fireEvent.click(screen.getByRole('tab', { name: 'Conciliação' }));
+    await waitFor(() => {
+      expect(screen.getByTestId('reconciliation-screen')).toBeInTheDocument();
+    });
+    expect(screen.getByRole('tab', { name: 'Conciliação' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
     // Switch to Configurações
     fireEvent.click(screen.getByRole('tab', { name: 'Configurações' }));
     await waitFor(() => {
@@ -79,7 +95,7 @@ describe('App Navigation and Tab Integration', () => {
     );
   });
 
-  it('renders notification badges on Modelos and Tomadores tabs when proposals are pending', async () => {
+  it('renders notification badges on Modelos, Tomadores, and Conciliação tabs when proposals/actions are pending', async () => {
     await saveProposedTakers([
       {
         id: 'prop-taker-1',
@@ -104,6 +120,23 @@ describe('App Navigation and Tab Integration', () => {
       },
     ]);
 
+    await saveLastReconciliationAudit({
+      timestamp: new Date().toISOString(),
+      declarationsFound: 5,
+      matchedCount: 2,
+      updatedCount: 2,
+      alreadyDeclaredCount: 0,
+      unmatchedCount: 3,
+      details: [
+        {
+          asaasPaymentId: '999',
+          adaflowNfseId: 1001,
+          status: 'not_found',
+          requiresManualAction: true,
+        },
+      ],
+    });
+
     render(<App />);
 
     await waitFor(() => {
@@ -114,6 +147,10 @@ describe('App Navigation and Tab Integration', () => {
       const templatesBadge = screen.getByTestId('badge-templates');
       expect(templatesBadge).toBeInTheDocument();
       expect(templatesBadge).toHaveTextContent('1');
+
+      const reconBadge = screen.getByTestId('badge-reconciliation');
+      expect(reconBadge).toBeInTheDocument();
+      expect(reconBadge).toHaveTextContent('3');
     });
   });
 });

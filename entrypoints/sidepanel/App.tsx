@@ -8,15 +8,24 @@ import IssueReviewScreen from './screens/IssueReviewScreen';
 import OperationsScreen from './screens/OperationsScreen';
 import TemplatesScreen from './screens/TemplatesScreen';
 import TakersScreen from './screens/TakersScreen';
+import ReconciliationScreen from './screens/ReconciliationScreen';
 import SettingsScreen from './screens/SettingsScreen';
 import LocalMarkDialog from './components/LocalMarkDialog';
 import { browser } from 'wxt/browser';
 import {
+  getLastReconciliationAudit,
   getProposedTakers,
   getProposedTemplates,
+  RECONCILIATION_AUDIT_STORAGE_KEY,
 } from '../../src/services/adaflow-reconciliation';
 
-export type TabKey = 'pagamentos' | 'operacoes' | 'modelos' | 'tomadores' | 'configuracoes';
+export type TabKey =
+  | 'pagamentos'
+  | 'operacoes'
+  | 'modelos'
+  | 'tomadores'
+  | 'conciliacao'
+  | 'configuracoes';
 
 export function isSupportedPortalUrl(urlStr?: string): boolean {
   if (!urlStr) return false;
@@ -48,15 +57,27 @@ export const App: React.FC = () => {
   const [scanRecords, setScanRecords] = useState<number>(0);
   const [proposedTakersCount, setProposedTakersCount] = useState<number>(0);
   const [proposedTemplatesCount, setProposedTemplatesCount] = useState<number>(0);
+  const [reconciliationBadgeCount, setReconciliationBadgeCount] = useState<number>(0);
 
   const refreshProposalCounts = useCallback(async () => {
     try {
-      const [takers, templates] = await Promise.all([
+      const [takers, templates, audit] = await Promise.all([
         getProposedTakers(),
         getProposedTemplates(),
+        getLastReconciliationAudit(),
       ]);
       setProposedTakersCount(takers.length);
       setProposedTemplatesCount(templates.length);
+      if (audit) {
+        const count =
+          audit.unmatchedCount ??
+          audit.details?.filter((d) => d.status === 'not_found' || d.requiresManualAction)
+            .length ??
+          0;
+        setReconciliationBadgeCount(count);
+      } else {
+        setReconciliationBadgeCount(0);
+      }
     } catch (e) {
       console.warn('[PingouNota] Erro ao carregar contagem de propostas:', e);
     }
@@ -150,7 +171,11 @@ export const App: React.FC = () => {
     };
 
     const onStorageChanged = (changes: Record<string, unknown>) => {
-      if (changes['adaflow_proposed_takers'] || changes['adaflow_proposed_templates']) {
+      if (
+        changes['adaflow_proposed_takers'] ||
+        changes['adaflow_proposed_templates'] ||
+        changes[RECONCILIATION_AUDIT_STORAGE_KEY]
+      ) {
         refreshProposalCounts();
       }
     };
@@ -290,6 +315,20 @@ export const App: React.FC = () => {
         <button
           type="button"
           role="tab"
+          className={`tab-btn ${activeTab === 'conciliacao' ? 'tab-active' : ''}`}
+          aria-selected={activeTab === 'conciliacao'}
+          aria-controls="tabpanel-conciliacao"
+          id="tab-conciliacao"
+          onClick={() => {
+            setReviewPayments(null);
+            setActiveTab('conciliacao');
+          }}
+        >
+          Conciliação {reconciliationBadgeCount > 0 && <span className="tab-badge" data-testid="badge-reconciliation">{reconciliationBadgeCount}</span>}
+        </button>
+        <button
+          type="button"
+          role="tab"
           className={`tab-btn ${activeTab === 'configuracoes' ? 'tab-active' : ''}`}
           aria-selected={activeTab === 'configuracoes'}
           aria-controls="tabpanel-configuracoes"
@@ -368,6 +407,16 @@ export const App: React.FC = () => {
             aria-labelledby="tab-tomadores"
           >
             <TakersScreen />
+          </div>
+        )}
+
+        {activeTab === 'conciliacao' && (
+          <div
+            role="tabpanel"
+            id="tabpanel-conciliacao"
+            aria-labelledby="tab-conciliacao"
+          >
+            <ReconciliationScreen />
           </div>
         )}
 
