@@ -1,5 +1,6 @@
 import { browser } from 'wxt/browser';
 import { asaasAdapter, fetchAsaasPayments } from '../src/services/adapters';
+import { installConsoleLoggerInterceptor } from '../src/services/logger';
 import type { ExtensionMessage } from '../src/shared/messages';
 import type { ParseResult } from '../src/shared/observed-payment';
 
@@ -15,6 +16,7 @@ export default defineContentScript({
   ],
   runAt: 'document_idle',
   async main() {
+    installConsoleLoggerInterceptor();
     let userInteracted = false;
 
     const onUserActivity = () => {

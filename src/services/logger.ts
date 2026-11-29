@@ -13,6 +13,8 @@ const LOG_SERVER_URL = 'http://127.0.0.1:3210/log';
 
 let memoryLogs: LogEntry[] = [];
 let isHydrated = false;
+let isInterceptingConsole = false;
+let isInsideLogger = false;
 
 async function hydrateFromStorage(): Promise<void> {
   if (isHydrated) return;
@@ -31,7 +33,7 @@ async function hydrateFromStorage(): Promise<void> {
   isHydrated = true;
 }
 
-function pushLogEntry(level: LogLevel, message: string, context?: any): LogEntry {
+function recordEntryOnly(level: LogLevel, message: string, context?: any): LogEntry {
   const entry: LogEntry = {
     timestamp: new Date().toISOString(),
     level,
@@ -62,15 +64,58 @@ function pushLogEntry(level: LogLevel, message: string, context?: any): LogEntry
     }
   }
 
+  return entry;
+}
+
+function pushLogEntry(level: LogLevel, message: string, context?: any): LogEntry {
+  const entry = recordEntryOnly(level, message, context);
+
   // Also output to console
   const consoleMethod = console[level] || console.log;
-  if (context !== undefined) {
-    consoleMethod(`[PingouNota:${level.toUpperCase()}] ${message}`, context);
-  } else {
-    consoleMethod(`[PingouNota:${level.toUpperCase()}] ${message}`);
+  isInsideLogger = true;
+  try {
+    if (context !== undefined) {
+      consoleMethod(`[PingouNota:${level.toUpperCase()}] ${message}`, context);
+    } else {
+      consoleMethod(`[PingouNota:${level.toUpperCase()}] ${message}`);
+    }
+  } finally {
+    isInsideLogger = false;
   }
 
   return entry;
+}
+
+export function installConsoleLoggerInterceptor(): void {
+  if (isInterceptingConsole || typeof console === 'undefined') {
+    return;
+  }
+  isInterceptingConsole = true;
+
+  const levels: LogLevel[] = ['info', 'warn', 'error', 'debug'];
+  for (const level of levels) {
+    const orig = (console[level] || console.log).bind(console);
+    console[level] = (...args: any[]) => {
+      orig(...args);
+      if (!isInsideLogger) {
+        try {
+          const formatted = args
+            .map((arg) => {
+              if (typeof arg === 'string') return arg;
+              try {
+                return JSON.stringify(arg);
+              } catch {
+                return String(arg);
+              }
+            })
+            .join(' ');
+          recordEntryOnly(level, formatted);
+        } catch {
+          // Never throw from console interceptor
+        }
+      }
+    };
+  }
 }
 
 export const logger = {

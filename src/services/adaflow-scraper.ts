@@ -84,14 +84,18 @@ export async function fetchAdaflowDeclarations(
   const isHttp = startUrl.startsWith('http');
   const normalizeUrl = (href: string): string => {
     const url = new URL(href, 'https://app.adaflow.com');
+    if (url.searchParams.get('page') === '1') {
+      url.searchParams.delete('page');
+    }
     return isHttp
       ? new URL(url.pathname + url.search, startUrl).toString()
       : url.pathname + url.search;
   };
 
-  const initialUrl = isHttp ? startUrl : normalizeUrl(startUrl);
+  const initialUrl = normalizeUrl(startUrl);
   const pageQueue: string[] = [initialUrl];
   const visited = new Set<string>();
+  const seenInvoiceIds = new Set<number>();
   const reconciledDeclarations: AdaflowReconciledDeclaration[] = [];
   const uniqueTakersMap = new Map<string, AdaflowImportedTaker>();
   const uniqueTemplatesMap = new Map<string, AdaflowImportedTemplate>();
@@ -176,6 +180,11 @@ export async function fetchAdaflowDeclarations(
     }
 
     for (const invoice of invoices) {
+      if (seenInvoiceIds.has(invoice.adaflowNfseId)) {
+        continue;
+      }
+      seenInvoiceIds.add(invoice.adaflowNfseId);
+
       const nfseIdentifier = invoice.nfseNumber || `ID ${invoice.adaflowNfseId}`;
 
       if (invoice.takerName && invoice.takerName.trim()) {

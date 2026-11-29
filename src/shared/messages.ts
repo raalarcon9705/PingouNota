@@ -32,10 +32,12 @@ export type ExtensionMessage =
       updatedCount?: number;
       declarationsFound?: number;
     }
+  | { type: 'TRIGGER_ADAFLOW_SYNC' }
   | {
       type: 'ADAFLOW_RECONCILIATION_OBSERVED';
       declarations: Array<{
         asaasPaymentId: string;
+        paymentReferenceId?: string;
         adaflowNfseId: number;
         nfseNumber?: string;
         date?: string;
@@ -53,7 +55,9 @@ export type ExtensionMessage =
         nfseNumber?: string;
         takerName?: string;
         date?: string;
+        amountCents?: number;
         asaasPaymentId?: string | null;
+        paymentReferenceId?: string | null;
         description?: string;
         requiresManualAction?: boolean;
         reason?: string;
@@ -84,6 +88,8 @@ export const extensionMessageSchema = z.discriminatedUnion('type', [
           payerName: z.string().nullable(),
           amountCents: z.number().nullable(),
           currency: z.string().nullable(),
+          foreignAmountCents: z.number().nullable().optional(),
+          foreignCurrency: z.string().nullable().optional(),
           paymentDate: z.string().nullable(),
           sourceStatus: z.string(),
           paymentState: z.enum(['aguardando_recebimento', 'recebido', 'revertido_ou_cancelado', 'desconhecido']),
@@ -136,6 +142,9 @@ export const extensionMessageSchema = z.discriminatedUnion('type', [
     declarationsFound: z.number().optional(),
   }),
   z.object({
+    type: z.literal('TRIGGER_ADAFLOW_SYNC'),
+  }),
+  z.object({
     type: z.literal('ADAFLOW_RECONCILIATION_OBSERVED'),
     declarations: z.array(
       z.object({
@@ -185,7 +194,9 @@ export const extensionMessageSchema = z.discriminatedUnion('type', [
           nfseNumber: z.string().optional(),
           takerName: z.string().optional(),
           date: z.string().optional(),
+          amountCents: z.number().optional(),
           asaasPaymentId: z.string().nullable().optional(),
+          paymentReferenceId: z.string().nullable().optional(),
           description: z.string().optional(),
           requiresManualAction: z.boolean().optional(),
           reason: z.string().optional(),

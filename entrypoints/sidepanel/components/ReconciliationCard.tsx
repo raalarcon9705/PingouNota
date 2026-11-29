@@ -94,9 +94,21 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
   const isSyncing = Boolean(syncState?.isSyncing);
 
   const unmatchedNotes = useMemo(() => {
-    return (
-      audit?.details.filter((d) => d.requiresManualAction || d.status === 'not_found') ?? []
-    );
+    const seen = new Set<number>();
+    const list: NonNullable<ReconciliationAuditRecord['details']> = [];
+    for (const d of audit?.details ?? []) {
+      if (
+        (d.requiresManualAction || d.status === 'not_found') &&
+        d.status !== 'updated' &&
+        d.status !== 'already_declared'
+      ) {
+        if (!seen.has(d.adaflowNfseId)) {
+          seen.add(d.adaflowNfseId);
+          list.push(d);
+        }
+      }
+    }
+    return list;
   }, [audit?.details]);
 
   const unmatchedCount = audit?.unmatchedCount ?? unmatchedNotes.length;

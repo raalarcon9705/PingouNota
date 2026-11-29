@@ -1,6 +1,7 @@
 import { browser } from 'wxt/browser';
 import { fetchAdaflowDeclarations } from '../src/services/adaflow-scraper';
 import { setAdaflowSyncState } from '../src/services/adaflow-sync-state';
+import { installConsoleLoggerInterceptor } from '../src/services/logger';
 import type { ExtensionMessage } from '../src/shared/messages';
 
 declare global {
@@ -18,6 +19,8 @@ export default defineContentScript({
   matches: ['https://app.adaflow.com/*'],
   runAt: 'document_idle',
   async main() {
+    installConsoleLoggerInterceptor();
+
     const runReconciliation = async () => {
       if (!window.location.pathname.startsWith('/nfses')) {
         return;
@@ -112,6 +115,21 @@ export default defineContentScript({
     document.addEventListener('turbo:load', () => {
       runReconciliation().catch(() => {});
     });
+
+    try {
+      browser.runtime?.onMessage?.addListener((msg: unknown) => {
+        if (
+          msg &&
+          typeof msg === 'object' &&
+          (msg as { type?: string }).type === 'TRIGGER_ADAFLOW_SYNC'
+        ) {
+          window.__pingounota_adaflow_last_reconciled = 0;
+          runReconciliation().catch(() => {});
+        }
+      });
+    } catch {
+      // Ignore in test/mock environments
+    }
   },
 });
 

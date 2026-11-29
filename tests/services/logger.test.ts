@@ -6,6 +6,7 @@ import {
   downloadLogFile,
   clearLogs,
   formatLogEntry,
+  installConsoleLoggerInterceptor,
   _resetMemoryLogsForTesting,
   type LogEntry,
 } from '../../src/services/logger';
@@ -128,5 +129,17 @@ describe('Local File Logging System (logger.ts)', () => {
     expect(clickMock).toHaveBeenCalled();
     expect(createObjectURLMock).toHaveBeenCalled();
     expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:test-log-url');
+  });
+
+  it('intercepts console.info/warn/error/debug when installConsoleLoggerInterceptor is installed without double-recording logger calls', async () => {
+    installConsoleLoggerInterceptor();
+
+    console.info('[PingouNota:Adaflow] Teste de interceptação de console', { page: 1 });
+    logger.info('Chamada direta via logger');
+
+    const logs = await getRecentLogs();
+    expect(logs).toHaveLength(2);
+    expect(logs[0]?.message).toContain('[PingouNota:Adaflow] Teste de interceptação de console');
+    expect(logs[1]?.message).toBe('Chamada direta via logger');
   });
 });

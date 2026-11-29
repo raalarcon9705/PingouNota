@@ -351,4 +351,114 @@ describe('Adaflow Matching Engine', () => {
       expect(match?.score).toBe(100);
     });
   });
+
+  describe('Real-world Husky <-> Adaflow reconciliation scenarios', () => {
+    it('awards >= 85 points for Husky exact BRL cent match even when Adaflow Taker name differs completely from Husky Payer name ("Agentic Dream" vs "Modular Teams Co")', () => {
+      const declAgentic: AdaflowReconciledDeclaration = {
+        asaasPaymentId: '',
+        adaflowNfseId: 134001,
+        nfseNumber: 'Nº 72',
+        takerName: 'Agentic Dream',
+        amountCents: 1663524,
+        date: '10/04/2026',
+        description: 'Software development services',
+      };
+      const huskyModular: Payment = {
+        ...basePayment,
+        provider: 'husky',
+        recordKey: 'husky_2052275',
+        sourcePaymentId: null,
+        payerName: 'Modular Teams Co',
+        amountCents: 1663524,
+        currency: 'BRL',
+        foreignAmountCents: 330000,
+        foreignCurrency: 'USD',
+        paymentDate: '2026-04-08',
+      };
+
+      const res = calculateMatchScore(declAgentic, huskyModular);
+      // 60 (exact amount) + 25 (Husky FX BRL exact bonus) + 3 (date proximity) = 88, no -25 penalty for Husky!
+      expect(res.score).toBeGreaterThanOrEqual(85);
+      expect(res.reasons).toContain('amount_match');
+    });
+
+    it('matches substring token >= 4 chars and description similarity ("Seedfy Ecosystem SL" vs "Lexdoka, S.L.") and ("O\'donnell Contracting LLC" vs "Windsketch Inc. Rachel Odonnell")', () => {
+      const declOdonnell: AdaflowReconciledDeclaration = {
+        asaasPaymentId: '',
+        adaflowNfseId: 134002,
+        nfseNumber: 'Nº 71',
+        takerName: "O'donnell Contracting LLC",
+        amountCents: 842119,
+        date: '05/03/2026',
+        description: 'Engineering consulting',
+      };
+      const huskyOdonnell: Payment = {
+        ...basePayment,
+        provider: 'husky',
+        recordKey: 'husky_odonnell',
+        sourcePaymentId: null,
+        payerName: 'Windsketch Inc. Rachel Odonnell',
+        amountCents: 842119,
+        currency: 'BRL',
+        paymentDate: '2026-02-20',
+      };
+
+      const resOdonnell = calculateMatchScore(declOdonnell, huskyOdonnell);
+      expect(resOdonnell.score).toBeGreaterThanOrEqual(85);
+      expect(resOdonnell.reasons).toContain('amount_match');
+      expect(resOdonnell.reasons).toContain('name_similarity');
+
+      const declSeedfy: AdaflowReconciledDeclaration = {
+        asaasPaymentId: '',
+        adaflowNfseId: 134003,
+        nfseNumber: 'Nº 70',
+        takerName: 'Seedfy Ecosystem SL',
+        amountCents: 1254310,
+        date: '15/02/2026',
+        description: 'Development services for Doka platform',
+      };
+      const huskyLexdoka: Payment = {
+        ...basePayment,
+        provider: 'husky',
+        recordKey: 'husky_lexdoka',
+        sourcePaymentId: null,
+        payerName: 'Lexdoka, S.L.',
+        amountCents: 1254310,
+        currency: 'BRL',
+        paymentDate: '2026-02-14',
+      };
+
+      const resSeedfy = calculateMatchScore(declSeedfy, huskyLexdoka);
+      expect(resSeedfy.score).toBeGreaterThanOrEqual(85);
+      expect(resSeedfy.reasons).toContain('amount_match');
+      expect(resSeedfy.reasons).toContain('name_similarity');
+    });
+
+    it('matches Husky BRL amount within 0.5% FX rounding tolerance (+50 points)', () => {
+      const declSlightlyRounded: AdaflowReconciledDeclaration = {
+        asaasPaymentId: '',
+        adaflowNfseId: 134004,
+        nfseNumber: 'Nº 69',
+        takerName: 'Modular Teams Co',
+        amountCents: 1000000, // R$ 10.000,00
+        date: '08/04/2026',
+      };
+      const huskyRounded: Payment = {
+        ...basePayment,
+        provider: 'husky',
+        recordKey: 'husky_rounded',
+        sourcePaymentId: null,
+        payerName: 'Modular Teams Co',
+        amountCents: 1002000, // R$ 10.020,00 (0.2% diff <= 0.5%)
+        currency: 'BRL',
+        paymentDate: '2026-04-08',
+      };
+
+      const res = calculateMatchScore(declSlightlyRounded, huskyRounded);
+      // 50 (amount tolerance) + 40 (name match) + 5 (same date) = 95
+      expect(res.score).toBe(95);
+      expect(res.reasons).toContain('amount_match');
+      expect(res.reasons).toContain('name_similarity');
+    });
+  });
 });

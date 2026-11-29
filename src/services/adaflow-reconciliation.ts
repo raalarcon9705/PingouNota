@@ -6,6 +6,7 @@ import type { ServiceTemplate } from '../domain/template';
 import { saveTaker } from './takers';
 import { saveTemplate } from './templates';
 import { _resetSyncStateForTesting } from './adaflow-sync-state';
+import { findBestMatchCandidates } from './adaflow-matching-engine';
 import {
   fetchAdaflowDeclarations,
   type AdaflowReconciledDeclaration,
@@ -579,8 +580,29 @@ export async function reconcileAdaflowDeclarations(
     }
   }
 
+  // Deduplicate declarations and unmatchedNotes by adaflowNfseId
+  const seenDeclIds = new Set<number>();
+  const uniqueDeclarations: AdaflowReconciledDeclaration[] = [];
+  for (const decl of declarations) {
+    if (!seenDeclIds.has(decl.adaflowNfseId)) {
+      seenDeclIds.add(decl.adaflowNfseId);
+      uniqueDeclarations.push(decl);
+    }
+  }
+
+  const seenNoteIds = new Set<number>(seenDeclIds);
+  const uniqueUnmatchedNotes: NonNullable<typeof unmatchedNotes> = [];
+  if (unmatchedNotes) {
+    for (const note of unmatchedNotes) {
+      if (!seenNoteIds.has(note.adaflowNfseId)) {
+        seenNoteIds.add(note.adaflowNfseId);
+        uniqueUnmatchedNotes.push(note);
+      }
+    }
+  }
+
   console.info(
-    `[PingouNota:Reconciliação] 🔄 Iniciando conciliação de ${declarations.length} notas com pagamentos locais...`,
+    `[PingouNota:Reconciliação] 🔄 Iniciando conciliação de ${uniqueDeclarations.length} notas com pagamentos locais...`,
   );
 
   let matchedCount = 0;
@@ -591,7 +613,7 @@ export async function reconcileAdaflowDeclarations(
   const details: ReconciliationAuditRecord['details'] = [];
 
   await dbInstance.transaction('rw', dbInstance.payments, async () => {
-    for (const decl of declarations) {
+    for (const decl of uniqueDeclarations) {
       const paymentId = (decl.paymentReferenceId || decl.asaasPaymentId)?.trim();
       if (!paymentId) continue;
 
@@ -611,6 +633,11 @@ export async function reconcileAdaflowDeclarations(
           payment.manualDeclaredAt = decl.date
             ? normalizeDateIso(decl.date)
             : new Date().toISOString();
+          payment.linkedAdaflowId = decl.adaflowNfseId;
+          payment.linkedNfseNumber = decl.nfseNumber || String(decl.adaflowNfseId);
+          payment.reconciliationMethod = 'exact_id';
+          payment.reconciledAt = new Date().toISOString();
+          payment.matchScore = 100;
           await dbInstance.payments.put(payment);
           updatedCount++;
           console.info(
@@ -631,6 +658,18 @@ export async function reconcileAdaflowDeclarations(
           if (decl.takerName) detailItem.takerName = decl.takerName;
           details.push(detailItem);
         } else {
+          if (
+            payment.linkedAdaflowId == null ||
+            !payment.linkedNfseNumber ||
+            !payment.reconciliationMethod
+          ) {
+            payment.linkedAdaflowId = decl.adaflowNfseId;
+            payment.linkedNfseNumber = decl.nfseNumber || String(decl.adaflowNfseId);
+            payment.reconciliationMethod = payment.reconciliationMethod || 'exact_id';
+            payment.reconciledAt = payment.reconciledAt || new Date().toISOString();
+            payment.matchScore = payment.matchScore ?? 100;
+            await dbInstance.payments.put(payment);
+          }
           alreadyDeclaredCount++;
           console.info(
             `[PingouNota:Reconciliação] ℹ️ Pagamento/Transferência ${paymentId} (${providerLabel}): já estava declarada anteriormente.`,
@@ -671,32 +710,142 @@ export async function reconcileAdaflowDeclarations(
       }
     }
 
-    if (unmatchedNotes && unmatchedNotes.length > 0) {
-      for (const note of unmatchedNotes) {
-        unmatchedCount++;
-        console.warn(
-          `[PingouNota:Reconciliação] ⚠️ [Atenção: Ação Manual Requerida] Nota ${note.nfseNumber || note.adaflowNfseId} (${note.takerName || 'sem tomador'}): sem referência identificada na descrição. Requer conferência manual.`,
+    if (uniqueUnmatchedNotes.length > 0) {
+      const allPayments = await dbInstance.payments.toArray();
+      const remainingUnmatchedNotes: typeof uniqueUnmatchedNotes = [];
+
+      for (const note of uniqueUnmatchedNotes) {
+        const alreadyLinkedPayment = allPayments.find(
+          (p) =>
+            p.linkedAdaflowId === note.adaflowNfseId &&
+            (p.declarationState === 'marcado_localmente' ||
+              p.declarationState === 'emitida_adaflow'),
         );
-        const noteRefId = (note as any).paymentReferenceId || note.asaasPaymentId || '';
-        const detailItem: ReconciliationAuditRecord['details'][number] = {
-          asaasPaymentId: noteRefId,
-          paymentReferenceId: noteRefId,
-          nfseNumber: note.nfseNumber,
-          adaflowNfseId: note.adaflowNfseId,
-          date: note.date,
-          amountCents: note.amountCents,
-          description: note.description,
-          status: 'not_found',
-          requiresManualAction: true,
-          reason: note.reason || 'Pagamento não encontrado na base local de pagamentos.',
-        };
-        if (note.takerName) detailItem.takerName = note.takerName;
-        details.push(detailItem);
+
+        if (alreadyLinkedPayment) {
+          matchedCount++;
+          alreadyDeclaredCount++;
+          const refId =
+            alreadyLinkedPayment.sourcePaymentId || alreadyLinkedPayment.recordKey;
+          const detailItem: ReconciliationAuditRecord['details'][number] = {
+            asaasPaymentId: refId,
+            paymentReferenceId: refId,
+            provider: alreadyLinkedPayment.provider,
+            nfseNumber: note.nfseNumber,
+            adaflowNfseId: note.adaflowNfseId,
+            date: note.date,
+            amountCents: note.amountCents,
+            description: note.description,
+            status: 'already_declared',
+            requiresManualAction: false,
+          };
+          if (note.takerName) detailItem.takerName = note.takerName;
+          details.push(detailItem);
+        } else {
+          remainingUnmatchedNotes.push(note);
+        }
+      }
+
+      if (remainingUnmatchedNotes.length > 0) {
+        const availableUnlinkedPayments = allPayments.filter(
+          (p) =>
+            p.linkedAdaflowId == null &&
+            p.linkedNfseNumber == null &&
+            p.declarationState !== 'marcado_localmente' &&
+            p.declarationState !== 'emitida_adaflow',
+        );
+
+        const noteDecls: AdaflowReconciledDeclaration[] = remainingUnmatchedNotes.map((n) => {
+          const noteRefId = (n as any).paymentReferenceId || n.asaasPaymentId || '';
+          return {
+            asaasPaymentId: noteRefId,
+            paymentReferenceId: noteRefId,
+            adaflowNfseId: n.adaflowNfseId,
+            nfseNumber: n.nfseNumber,
+            date: n.date,
+            amountCents: n.amountCents,
+            description: n.description,
+            takerName: n.takerName,
+          };
+        });
+
+        const candidates = findBestMatchCandidates(
+          noteDecls,
+          availableUnlinkedPayments,
+          85,
+        );
+
+        for (let i = 0; i < remainingUnmatchedNotes.length; i++) {
+          const note = remainingUnmatchedNotes[i]!;
+          const candidate = candidates[i];
+
+          if (
+            candidate &&
+            !candidate.hasConflict &&
+            candidate.suggestedPayment &&
+            candidate.matchScore >= 85
+          ) {
+            const payment = candidate.suggestedPayment;
+            payment.declarationState = 'marcado_localmente';
+            payment.manualDeclaredAt = note.date
+              ? normalizeDateIso(note.date)
+              : new Date().toISOString();
+            payment.linkedAdaflowId = note.adaflowNfseId;
+            payment.linkedNfseNumber = note.nfseNumber || String(note.adaflowNfseId);
+            payment.reconciliationMethod = 'user_approved_suggestion';
+            payment.reconciledAt = new Date().toISOString();
+            payment.matchScore = candidate.matchScore;
+            await dbInstance.payments.put(payment);
+
+            matchedCount++;
+            updatedCount++;
+            const refId = payment.sourcePaymentId || payment.recordKey;
+            const providerLabel = payment.provider === 'husky' ? 'Husky' : 'Asaas';
+            console.info(
+              `[PingouNota:Reconciliação] ✅ Auto-conciliada Nota ${note.nfseNumber || note.adaflowNfseId} -> ${providerLabel} ${refId} (${candidate.matchScore}% Match)`,
+            );
+            const detailItem: ReconciliationAuditRecord['details'][number] = {
+              asaasPaymentId: refId,
+              paymentReferenceId: refId,
+              provider: payment.provider,
+              nfseNumber: note.nfseNumber,
+              adaflowNfseId: note.adaflowNfseId,
+              date: note.date,
+              amountCents: note.amountCents,
+              description: note.description,
+              status: 'updated',
+              requiresManualAction: false,
+            };
+            if (note.takerName) detailItem.takerName = note.takerName;
+            details.push(detailItem);
+          } else {
+            unmatchedCount++;
+            console.warn(
+              `[PingouNota:Reconciliação] ⚠️ [Atenção: Ação Manual Requerida] Nota ${note.nfseNumber || note.adaflowNfseId} (${note.takerName || 'sem tomador'}): sem referência identificada na descrição. Requer conferência manual.`,
+            );
+            const noteRefId = (note as any).paymentReferenceId || note.asaasPaymentId || '';
+            const detailItem: ReconciliationAuditRecord['details'][number] = {
+              asaasPaymentId: noteRefId,
+              paymentReferenceId: noteRefId,
+              nfseNumber: note.nfseNumber,
+              adaflowNfseId: note.adaflowNfseId,
+              date: note.date,
+              amountCents: note.amountCents,
+              description: note.description,
+              status: 'not_found',
+              requiresManualAction: true,
+              reason: note.reason || 'Pagamento não encontrado na base local de pagamentos.',
+            };
+            if (note.takerName) detailItem.takerName = note.takerName;
+            details.push(detailItem);
+          }
+        }
       }
     }
   });
 
-  const totalDeclarationsFound = declarations.length + (unmatchedNotes?.length ?? 0);
+  const totalDeclarationsFound =
+    uniqueDeclarations.length + uniqueUnmatchedNotes.length;
 
   const audit: ReconciliationAuditRecord = {
     timestamp: new Date().toISOString(),
@@ -738,6 +887,30 @@ export interface UnlinkPaymentFromNfseParams {
   dbInstance?: PingouNotaDB;
 }
 
+function recomputeAuditCounts(audit: ReconciliationAuditRecord): void {
+  let matchedCount = 0;
+  let updatedCount = 0;
+  let alreadyDeclaredCount = 0;
+  let unmatchedCount = 0;
+
+  for (const d of audit.details) {
+    if (d.status === 'updated') {
+      matchedCount++;
+      updatedCount++;
+    } else if (d.status === 'already_declared') {
+      matchedCount++;
+      alreadyDeclaredCount++;
+    } else {
+      unmatchedCount++;
+    }
+  }
+
+  audit.matchedCount = matchedCount;
+  audit.updatedCount = updatedCount;
+  audit.alreadyDeclaredCount = alreadyDeclaredCount;
+  audit.unmatchedCount = unmatchedCount;
+}
+
 /**
  * Links a payment to an NFSe declaration in Dexie atomically with audit metadata.
  */
@@ -761,6 +934,25 @@ export async function linkPaymentToNfse(params: LinkPaymentToNfseParams): Promis
     }
     await targetDb.payments.put(payment);
   });
+
+  if (params.adaflowNfseId != null) {
+    const currentAudit = await getLastReconciliationAudit();
+    if (currentAudit) {
+      let modified = false;
+      for (const d of currentAudit.details) {
+        if (d.adaflowNfseId === params.adaflowNfseId && d.status === 'not_found') {
+          d.status = 'updated';
+          d.requiresManualAction = false;
+          d.provider = params.provider;
+          modified = true;
+        }
+      }
+      if (modified) {
+        recomputeAuditCounts(currentAudit);
+        await saveLastReconciliationAudit(currentAudit);
+      }
+    }
+  }
 }
 
 /**
@@ -768,9 +960,12 @@ export async function linkPaymentToNfse(params: LinkPaymentToNfseParams): Promis
  */
 export async function unlinkPaymentFromNfse(params: UnlinkPaymentFromNfseParams): Promise<void> {
   const targetDb = params.dbInstance || db;
+  let oldLinkedAdaflowId: number | undefined;
+
   await targetDb.transaction('rw', targetDb.payments, async () => {
     const payment = await targetDb.payments.get([params.provider, params.recordKey]);
     if (!payment) return;
+    oldLinkedAdaflowId = payment.linkedAdaflowId;
     payment.declarationState = 'nao_declarado';
     payment.manualDeclaredAt = null;
     delete payment.linkedNfseNumber;
@@ -780,4 +975,22 @@ export async function unlinkPaymentFromNfse(params: UnlinkPaymentFromNfseParams)
     delete payment.matchScore;
     await targetDb.payments.put(payment);
   });
+
+  if (oldLinkedAdaflowId != null) {
+    const currentAudit = await getLastReconciliationAudit();
+    if (currentAudit) {
+      let modified = false;
+      for (const d of currentAudit.details) {
+        if (d.adaflowNfseId === oldLinkedAdaflowId) {
+          d.status = 'not_found';
+          d.requiresManualAction = true;
+          modified = true;
+        }
+      }
+      if (modified) {
+        recomputeAuditCounts(currentAudit);
+        await saveLastReconciliationAudit(currentAudit);
+      }
+    }
+  }
 }

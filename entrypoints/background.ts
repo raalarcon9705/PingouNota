@@ -10,8 +10,11 @@ import {
   reconcileAdaflowDeclarations,
   setAdaflowSyncState,
 } from '../src/services/adaflow-reconciliation';
+import { installConsoleLoggerInterceptor } from '../src/services/logger';
 
 export default defineBackground(() => {
+  installConsoleLoggerInterceptor();
+
   const setupStorageSecurity = async () => {
     try {
       if (typeof chrome !== 'undefined' && chrome?.storage?.local?.setAccessLevel) {
@@ -160,6 +163,49 @@ export default defineBackground(() => {
             console.error('[PingouNota] Error processing issue queue:', error);
             sendResponse({ success: false, error: String(error) });
           });
+
+        return true;
+      }
+
+      if (validMessage.type === 'TRIGGER_ADAFLOW_SYNC') {
+        (async () => {
+          try {
+            const tabs = await browser.tabs.query({ url: 'https://app.adaflow.com/*' });
+            const activeTabs = (tabs || []).filter((t) => t.id != null);
+            if (activeTabs.length === 0) {
+              await setAdaflowSyncState({
+                isSyncing: false,
+                updatedAt: new Date().toISOString(),
+              });
+              sendResponse({ success: true, tabsTriggered: 0 });
+              return;
+            }
+            let sentCount = 0;
+            for (const tab of activeTabs) {
+              if (tab.id != null) {
+                try {
+                  await browser.tabs.sendMessage(tab.id, { type: 'TRIGGER_ADAFLOW_SYNC' });
+                  sentCount++;
+                } catch {
+                  // Tab might not have content script ready
+                }
+              }
+            }
+            if (sentCount === 0) {
+              await setAdaflowSyncState({
+                isSyncing: false,
+                updatedAt: new Date().toISOString(),
+              });
+            }
+            sendResponse({ success: true, tabsTriggered: sentCount });
+          } catch (error) {
+            await setAdaflowSyncState({
+              isSyncing: false,
+              updatedAt: new Date().toISOString(),
+            });
+            sendResponse({ success: true, error: String(error) });
+          }
+        })();
 
         return true;
       }

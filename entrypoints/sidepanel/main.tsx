@@ -1,7 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
+import { installConsoleLoggerInterceptor } from '../../src/services/logger';
 import './styles.css';
+
+installConsoleLoggerInterceptor();
 
 const root = document.getElementById('root');
 

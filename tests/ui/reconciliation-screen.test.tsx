@@ -273,4 +273,112 @@ describe('ReconciliationScreen View', () => {
 
     expect(onSync).toHaveBeenCalledOnce();
   });
+
+  it('excludes already-declared R$ 7,90 notes from Pendentes and shows them in Conciliados with NFSe badges even without pre-populated linkedAdaflowId', async () => {
+    const db = createDatabase('test_recon_screen_790_notes');
+    await db.payments.bulkPut([
+      {
+        provider: 'asaas',
+        recordKey: 'asaas_932162415',
+        sourcePaymentId: '932162415',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'SERGIVANDO ALAIR MARTINS',
+        amountCents: 790,
+        currency: 'BRL',
+        paymentDate: '2026-10-17',
+        sourceStatus: 'Recebido',
+        paymentState: 'recebido',
+        declarationState: 'marcado_localmente',
+        // Simulate legacy declared payment before linkedAdaflowId backfill
+        lastObservedAt: '2026-10-17T12:00:00Z',
+        manualDeclaredAt: '2026-10-17T12:00:00Z',
+      },
+      {
+        provider: 'asaas',
+        recordKey: 'asaas_931117093',
+        sourcePaymentId: '931117093',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'TATIANA BARRETO',
+        amountCents: 790,
+        currency: 'BRL',
+        paymentDate: '2026-10-16',
+        sourceStatus: 'Recebido',
+        paymentState: 'recebido',
+        declarationState: 'marcado_localmente',
+        lastObservedAt: '2026-10-16T12:00:00Z',
+        manualDeclaredAt: '2026-10-16T12:00:00Z',
+      },
+    ]);
+
+    const audit = {
+      timestamp: new Date().toISOString(),
+      declarationsFound: 2,
+      matchedCount: 2,
+      updatedCount: 2,
+      alreadyDeclaredCount: 0,
+      unmatchedCount: 0,
+      details: [
+        {
+          asaasPaymentId: '932162415',
+          paymentReferenceId: '932162415',
+          provider: 'asaas' as const,
+          nfseNumber: 'Nº 78',
+          adaflowNfseId: 134525,
+          date: '17/10/2026',
+          amountCents: 790,
+          status: 'updated' as const,
+          requiresManualAction: false,
+        },
+        // Duplicate entry from earlier Page 1 re-scrape should also be deduplicated
+        {
+          asaasPaymentId: '932162415',
+          paymentReferenceId: '932162415',
+          provider: 'asaas' as const,
+          nfseNumber: 'Nº 78',
+          adaflowNfseId: 134525,
+          date: '17/10/2026',
+          amountCents: 790,
+          status: 'already_declared' as const,
+          requiresManualAction: false,
+        },
+        {
+          asaasPaymentId: '931117093',
+          paymentReferenceId: '931117093',
+          provider: 'asaas' as const,
+          nfseNumber: 'Nº 77',
+          adaflowNfseId: 134524,
+          date: '16/10/2026',
+          amountCents: 790,
+          status: 'already_declared' as const,
+          requiresManualAction: false,
+        },
+      ],
+    };
+
+    render(<ReconciliationScreen dbInstance={db} audit={audit} />);
+
+    // Verify updated subtitle mentioning Asaas and Husky
+    expect(
+      screen.getByText(
+        /Conecte notas emitidas na Adaflow com recebimentos do Asaas e da Husky\./i,
+      ),
+    ).toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: /pendentes \(0\)/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /conciliados \(2\)/i })).toBeInTheDocument();
+    });
+
+    // Switch to Conciliados and verify NFSe Nº 78 and NFSe Nº 77 appear
+    fireEvent.click(screen.getByRole('tab', { name: /conciliados \(2\)/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('NFSe Nº 78')).toBeInTheDocument();
+      expect(screen.getByText('NFSe Nº 77')).toBeInTheDocument();
+    });
+  });
 });

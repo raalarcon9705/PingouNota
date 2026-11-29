@@ -159,15 +159,23 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
   const declarations = useMemo<AdaflowReconciledDeclaration[]>(() => {
     if (propDeclarations) return propDeclarations;
     if (!activeAudit?.details) return [];
-    return activeAudit.details.map((d) => ({
-      asaasPaymentId: d.asaasPaymentId,
-      adaflowNfseId: d.adaflowNfseId,
-      nfseNumber: d.nfseNumber,
-      date: d.date,
-      amountCents: (d as unknown as { amountCents?: number }).amountCents,
-      description: d.description,
-      takerName: d.takerName,
-    }));
+    const seen = new Set<number>();
+    const result: AdaflowReconciledDeclaration[] = [];
+    for (const d of activeAudit.details) {
+      if (seen.has(d.adaflowNfseId)) continue;
+      seen.add(d.adaflowNfseId);
+      result.push({
+        asaasPaymentId: d.asaasPaymentId,
+        paymentReferenceId: d.paymentReferenceId || d.asaasPaymentId,
+        adaflowNfseId: d.adaflowNfseId,
+        nfseNumber: d.nfseNumber,
+        date: d.date,
+        amountCents: d.amountCents,
+        description: d.description,
+        takerName: d.takerName,
+      });
+    }
+    return result;
   }, [propDeclarations, activeAudit]);
 
   // Set of linked Adaflow IDs
@@ -178,8 +186,39 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
         ids.add(p.linkedAdaflowId);
       }
     }
+
+    const declaredPayments = allPayments.filter(
+      (p) =>
+        p.declarationState === 'marcado_localmente' ||
+        p.declarationState === 'emitida_adaflow',
+    );
+    const declaredSourceIds = new Set(
+      declaredPayments
+        .map((p) => p.sourcePaymentId?.trim())
+        .filter((id): id is string => Boolean(id)),
+    );
+    const declaredRecordKeys = new Set(
+      declaredPayments.map((p) => p.recordKey.trim()).filter(Boolean),
+    );
+
+    for (const d of activeAudit?.details ?? []) {
+      const refId = (d.paymentReferenceId || d.asaasPaymentId)?.trim();
+      const isDeclaredInDb =
+        (refId && (declaredSourceIds.has(refId) || declaredRecordKeys.has(refId))) ||
+        declaredPayments.some((p) => p.linkedAdaflowId === d.adaflowNfseId);
+
+      if (
+        (d.status === 'updated' ||
+          d.status === 'already_declared' ||
+          (refId && declaredSourceIds.has(refId))) &&
+        isDeclaredInDb
+      ) {
+        ids.add(d.adaflowNfseId);
+      }
+    }
+
     return ids;
-  }, [allPayments]);
+  }, [allPayments, activeAudit]);
 
   // Unlinked declarations (not yet linked to any payment in Dexie)
   const unlinkedDeclarations = useMemo(() => {
@@ -219,7 +258,7 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
       (p) =>
         p.linkedNfseNumber != null ||
         p.linkedAdaflowId != null ||
-        (p.declarationState === 'marcado_localmente' && p.reconciliationMethod != null) ||
+        p.declarationState === 'marcado_localmente' ||
         p.declarationState === 'emitida_adaflow',
     );
   }, [allPayments]);
@@ -367,7 +406,7 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
           <div>
             <h2 className="reconciliation-title">Conciliação de Notas Fiscais</h2>
             <p className="reconciliation-subtitle">
-              Conecte notas emitidas na Adaflow com cobranças do Asaas.
+              Conecte notas emitidas na Adaflow com recebimentos do Asaas e da Husky.
             </p>
           </div>
           <div className="reconciliation-header-actions">
@@ -593,9 +632,20 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
             ) : (
               <div className="reconciled-list">
                 {conciliados.map((p) => {
+                  const matchedDetail =
+                    p.linkedNfseNumber == null &&
+                    p.linkedAdaflowId == null &&
+                    p.sourcePaymentId
+                      ? activeAudit?.details?.find(
+                          (d) =>
+                            (d.paymentReferenceId || d.asaasPaymentId) ===
+                            p.sourcePaymentId,
+                        )
+                      : undefined;
                   const nfseDisplay = formatNfseDisplayNumber({
-                    nfseNumber: p.linkedNfseNumber,
-                    adaflowNfseId: p.linkedAdaflowId ?? 0,
+                    nfseNumber: p.linkedNfseNumber ?? matchedDetail?.nfseNumber,
+                    adaflowNfseId:
+                      p.linkedAdaflowId ?? matchedDetail?.adaflowNfseId ?? 0,
                   });
                   const paymentDisplay = p.sourcePaymentId
                     ? `#${p.sourcePaymentId}`

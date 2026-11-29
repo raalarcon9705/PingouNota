@@ -134,13 +134,24 @@ describe('Adaflow Reconciliation Service', () => {
       const updatedP1 = await testDb.payments.get(['asaas', 'rec_01']);
       expect(updatedP1?.declarationState).toBe('marcado_localmente');
       expect(updatedP1?.manualDeclaredAt).toContain('2026-10-17');
+      expect(updatedP1?.linkedAdaflowId).toBe(8881);
+      expect(updatedP1?.linkedNfseNumber).toBe('Nº 1');
+      expect(updatedP1?.reconciliationMethod).toBe('exact_id');
+      expect(updatedP1?.matchScore).toBe(100);
 
       const unchangedP2 = await testDb.payments.get(['asaas', 'rec_02']);
       expect(unchangedP2?.declarationState).toBe('marcado_localmente');
       expect(unchangedP2?.manualDeclaredAt).toBe('2026-09-01T00:00:00.000Z');
+      // Backfilled linkage metadata on already-declared payment!
+      expect(unchangedP2?.linkedAdaflowId).toBe(8882);
+      expect(unchangedP2?.linkedNfseNumber).toBe('Nº 2');
+      expect(unchangedP2?.reconciliationMethod).toBe('exact_id');
+      expect(unchangedP2?.matchScore).toBe(100);
 
       const updatedHusky = await testDb.payments.get(['husky', 'rec_03']);
       expect(updatedHusky?.declarationState).toBe('marcado_localmente');
+      expect(updatedHusky?.linkedAdaflowId).toBe(8883);
+      expect(updatedHusky?.linkedNfseNumber).toBe('Nº 3');
 
       // Verify audit trail record structure and storage
       const audit = await getLastReconciliationAudit();
@@ -322,6 +333,105 @@ describe('Adaflow Reconciliation Service', () => {
       expect(note67?.status).toBe('not_found');
       expect(note67?.requiresManualAction).toBe(true);
     });
+
+    it('auto-reconciles unambiguous high-confidence (>= 85) Husky unmatched notes and keeps audit synced on link/unlink', async () => {
+      const huskyPay = makePayment({
+        provider: 'husky',
+        recordKey: 'husky_mod_1',
+        sourcePaymentId: null,
+        payerName: 'Modular Teams Co',
+        amountCents: 1663524,
+        currency: 'BRL',
+        foreignAmountCents: 330000,
+        foreignCurrency: 'USD',
+        paymentDate: '2026-04-08',
+        declarationState: 'nao_declarado',
+      });
+      await testDb.payments.put(huskyPay);
+
+      const unmatchedNotes = [
+        {
+          adaflowNfseId: 5001,
+          nfseNumber: 'Nº 72',
+          takerName: 'Agentic Dream',
+          date: '10/04/2026',
+          amountCents: 1663524,
+          description: 'Software Engineering Services',
+          requiresManualAction: true,
+        },
+        {
+          adaflowNfseId: 5002,
+          nfseNumber: 'Nº 71',
+          takerName: 'Unknown Client',
+          date: '11/04/2026',
+          amountCents: 999999,
+          description: 'Other service',
+          requiresManualAction: true,
+        },
+      ];
+
+      const result = await reconcileAdaflowDeclarations(
+        [],
+        testDb,
+        undefined,
+        undefined,
+        unmatchedNotes,
+      );
+
+      expect(result.matchedCount).toBe(1);
+      expect(result.updatedCount).toBe(1);
+      expect(result.audit?.unmatchedCount).toBe(1);
+
+      const updatedHusky = await testDb.payments.get(['husky', 'husky_mod_1']);
+      expect(updatedHusky?.declarationState).toBe('marcado_localmente');
+      expect(updatedHusky?.linkedAdaflowId).toBe(5001);
+      expect(updatedHusky?.linkedNfseNumber).toBe('Nº 72');
+      expect(updatedHusky?.reconciliationMethod).toBe('user_approved_suggestion');
+      expect(updatedHusky?.matchScore).toBeGreaterThanOrEqual(85);
+
+      // Re-running reconciliation recognizes the payment is already linked to 5001!
+      const secondRun = await reconcileAdaflowDeclarations(
+        [],
+        testDb,
+        undefined,
+        undefined,
+        unmatchedNotes,
+      );
+      expect(secondRun.matchedCount).toBe(1);
+      expect(secondRun.updatedCount).toBe(0);
+      expect(secondRun.audit?.alreadyDeclaredCount).toBe(1);
+      expect(secondRun.audit?.unmatchedCount).toBe(1);
+
+      // Now unlink husky_mod_1 and verify audit updates 5001 to status 'not_found'
+      await unlinkPaymentFromNfse({
+        provider: 'husky',
+        recordKey: 'husky_mod_1',
+        dbInstance: testDb,
+      });
+
+      const auditAfterUnlink = await getLastReconciliationAudit();
+      expect(auditAfterUnlink?.unmatchedCount).toBe(2);
+      expect(
+        auditAfterUnlink?.details.find((d) => d.adaflowNfseId === 5001)?.status,
+      ).toBe('not_found');
+
+      // Link it back and verify audit updates 5001 to status 'updated'
+      await linkPaymentToNfse({
+        provider: 'husky',
+        recordKey: 'husky_mod_1',
+        nfseNumber: 'Nº 72',
+        adaflowNfseId: 5001,
+        method: 'manual_link',
+        dbInstance: testDb,
+      });
+
+      const auditAfterLink = await getLastReconciliationAudit();
+      expect(auditAfterLink?.unmatchedCount).toBe(1);
+      expect(auditAfterLink?.matchedCount).toBe(1);
+      expect(
+        auditAfterLink?.details.find((d) => d.adaflowNfseId === 5001)?.status,
+      ).toBe('updated');
+    });
   });
 
   describe('Adaflow Sync State Tracking', () => {
@@ -397,7 +507,7 @@ describe('Adaflow Reconciliation Service', () => {
       expect(parsed.success).toBe(true);
     });
 
-    it('validates ADAFLOW_RECONCILIATION_OBSERVED with unmatchedNotes', () => {
+    it('validates ADAFLOW_RECONCILIATION_OBSERVED with unmatchedNotes preserving amountCents and paymentReferenceId, PAYMENTS_OBSERVED preserving foreignAmountCents, and TRIGGER_ADAFLOW_SYNC', () => {
       const validMsg = {
         type: 'ADAFLOW_RECONCILIATION_OBSERVED',
         declarations: [
@@ -411,12 +521,52 @@ describe('Adaflow Reconciliation Service', () => {
             adaflowNfseId: 11,
             nfseNumber: '66',
             takerName: 'Empresa Teste',
+            amountCents: 1663524,
+            paymentReferenceId: '2052275',
             requiresManualAction: true,
           },
         ],
       };
       const parsed = extensionMessageSchema.safeParse(validMsg);
       expect(parsed.success).toBe(true);
+      if (parsed.success && parsed.data.type === 'ADAFLOW_RECONCILIATION_OBSERVED') {
+        expect(parsed.data.unmatchedNotes?.[0]?.amountCents).toBe(1663524);
+        expect(parsed.data.unmatchedNotes?.[0]?.paymentReferenceId).toBe('2052275');
+      }
+
+      const paymentsMsg = {
+        type: 'PAYMENTS_OBSERVED',
+        scanId: 'scan_1',
+        pageUrl: 'https://app.husky.io/transfers',
+        result: {
+          payments: [
+            {
+              provider: 'husky',
+              sourcePaymentId: null,
+              identityConfidence: 'low',
+              payerName: 'Modular Teams Co',
+              amountCents: 1663524,
+              currency: 'BRL',
+              foreignAmountCents: 330000,
+              foreignCurrency: 'USD',
+              paymentDate: '2026-04-08',
+              sourceStatus: 'Recebida',
+              paymentState: 'recebido',
+            },
+          ],
+          warnings: [],
+          pagination: { kind: 'end' },
+        },
+      };
+      const parsedPayments = extensionMessageSchema.safeParse(paymentsMsg);
+      expect(parsedPayments.success).toBe(true);
+      if (parsedPayments.success && parsedPayments.data.type === 'PAYMENTS_OBSERVED') {
+        expect(parsedPayments.data.result.payments[0]?.foreignAmountCents).toBe(330000);
+        expect(parsedPayments.data.result.payments[0]?.foreignCurrency).toBe('USD');
+      }
+
+      const syncMsg = { type: 'TRIGGER_ADAFLOW_SYNC' };
+      expect(extensionMessageSchema.safeParse(syncMsg).success).toBe(true);
     });
   });
 
@@ -676,6 +826,74 @@ describe('Adaflow Reconciliation Service', () => {
         expect.stringContaining('page=2'),
         expect.anything(),
       );
+    });
+
+    it('deduplicates /nfses and /nfses?page=1 so Page 1 is never fetched twice and duplicate invoice IDs are skipped', async () => {
+      const page1Html = `
+        <div id="nfse_501" data-nfse-id="501" class="group hover:bg-gray-50">
+          <p class="font-semibold text-base truncate">Cliente R$ 7,90</p>
+          <p class="text-[13px] text-neutral-500 truncate">Nº 78</p>
+          <span class="status-chip--success">Emitido</span>
+          <span class="inline-block">R$ 7,90</span>
+        </div>
+        <nav class="pagy series-nav">
+          <a href="/nfses?page=1">1</a>
+          <a href="/nfses?page=2" rel="next">2</a>
+        </nav>
+      `;
+
+      const page2Html = `
+        <div id="nfse_501" data-nfse-id="501" class="group hover:bg-gray-50">
+          <p class="font-semibold text-base truncate">Cliente R$ 7,90</p>
+          <p class="text-[13px] text-neutral-500 truncate">Nº 78</p>
+          <span class="status-chip--success">Emitido</span>
+          <span class="inline-block">R$ 7,90</span>
+        </div>
+        <div id="nfse_502" data-nfse-id="502" class="group hover:bg-gray-50">
+          <p class="font-semibold text-base truncate">Cliente 2</p>
+          <p class="text-[13px] text-neutral-500 truncate">Nº 77</p>
+          <span class="status-chip--success">Emitido</span>
+          <span class="inline-block">R$ 7,90</span>
+        </div>
+      `;
+
+      const fetchedPages: string[] = [];
+      const mockFetch = vi.fn(async (url: RequestInfo | URL) => {
+        const urlStr = String(url);
+        if (urlStr === '/nfses' || urlStr === '/nfses?page=1') {
+          fetchedPages.push(urlStr);
+          return new Response(page1Html, { status: 200 });
+        }
+        if (urlStr === '/nfses?page=2') {
+          fetchedPages.push(urlStr);
+          return new Response(page2Html, { status: 200 });
+        }
+        if (urlStr.endsWith('/nfses/501')) {
+          return new Response(
+            '<turbo-frame id="slideover_body">Asaas nº 932162415</turbo-frame>',
+            { status: 200 },
+          );
+        }
+        if (urlStr.endsWith('/nfses/502')) {
+          return new Response(
+            '<turbo-frame id="slideover_body">Asaas nº 931117093</turbo-frame>',
+            { status: 200 },
+          );
+        }
+        return new Response('Not found', { status: 404 });
+      });
+
+      const result = await fetchAdaflowDeclarations({
+        startUrl: '/nfses',
+        fetchFn: mockFetch as unknown as typeof fetch,
+      });
+
+      // Page 1 (/nfses) fetched once, Page 2 (/nfses?page=2) fetched once; /nfses?page=1 was NOT fetched again!
+      expect(fetchedPages).toEqual(['/nfses', '/nfses?page=2']);
+      expect(result.pagesScanned).toBe(2);
+      // Invoice 501 appeared on both pages in HTML, but seenInvoiceIds ensured it was only processed once
+      expect(result.declarations).toHaveLength(2);
+      expect(result.totalInvoicesFound).toBe(2);
     });
   });
 

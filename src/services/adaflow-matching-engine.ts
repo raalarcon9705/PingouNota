@@ -16,7 +16,18 @@ export interface ReconciliationCandidate {
   status: 'exact' | 'suggested' | 'unmatched';
 }
 
-const CORPORATE_STOP_WORDS = new Set(['ltda', 'eireli', 'epp', 'servicos']);
+const CORPORATE_STOP_WORDS = new Set([
+  'ltda',
+  'eireli',
+  'epp',
+  'servicos',
+  'llc',
+  'inc',
+  'corp',
+  'company',
+  'contracting',
+  'ecosystem',
+]);
 
 function normalizeTokens(str?: string | null): Set<string> {
   if (!str) return new Set();
@@ -25,6 +36,7 @@ function normalizeTokens(str?: string | null): Set<string> {
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
+      .replace(/['’`]/g, '')
       .replace(/[^a-z0-9\s]/g, ' ')
       .split(/\s+/)
       .filter((t) => t.length > 2 && !CORPORATE_STOP_WORDS.has(t)),
@@ -37,8 +49,26 @@ function calculateNameSimilarity(a?: string | null, b?: string | null): number {
   if (setA.size === 0 || setB.size === 0) return 0;
 
   let common = 0;
-  for (const token of setA) {
-    if (setB.has(token)) common++;
+  for (const tokenA of setA) {
+    if (setB.has(tokenA)) {
+      common++;
+    } else {
+      let hasSubstringMatch = false;
+      if (tokenA.length >= 4) {
+        for (const tokenB of setB) {
+          if (
+            tokenB.length >= 4 &&
+            (tokenA.includes(tokenB) || tokenB.includes(tokenA))
+          ) {
+            hasSubstringMatch = true;
+            break;
+          }
+        }
+      }
+      if (hasSubstringMatch) {
+        common++;
+      }
+    }
   }
   return (2 * common) / (setA.size + setB.size);
 }
@@ -103,16 +133,31 @@ export function calculateMatchScore(
   // 2. Exact amount match (+60)
   // Compare decl.amountCents against payment.amountCents (BRL to BRL match!).
   // Also check if payment.foreignAmountCents matches decl.amountCents as a fallback.
-  const hasAmountMatch =
-    typeof decl.amountCents === 'number' &&
-    decl.amountCents > 0 &&
-    ((typeof payment.amountCents === 'number' && decl.amountCents === payment.amountCents) ||
-      (typeof payment.foreignAmountCents === 'number' &&
-        decl.amountCents === payment.foreignAmountCents));
+  if (
+    decl.amountCents != null &&
+    payment.amountCents != null &&
+    decl.amountCents > 0
+  ) {
+    const isPrimaryMatch = decl.amountCents === payment.amountCents;
+    const isForeignMatch =
+      payment.foreignAmountCents != null &&
+      decl.amountCents === payment.foreignAmountCents;
 
-  if (hasAmountMatch) {
-    score += 60;
-    reasons.push('amount_match');
+    if (isPrimaryMatch || isForeignMatch) {
+      score += 60;
+      reasons.push('amount_match');
+      if (payment.provider === 'husky' && isPrimaryMatch) {
+        score += 25;
+      }
+    } else if (payment.provider === 'husky' && payment.amountCents > 0) {
+      const diffRatio =
+        Math.abs(decl.amountCents - payment.amountCents) /
+        Math.max(decl.amountCents, payment.amountCents);
+      if (diffRatio <= 0.005) {
+        score += 50;
+        reasons.push('amount_match');
+      }
+    }
   }
 
   // 3. Document match (+50)
@@ -127,7 +172,12 @@ export function calculateMatchScore(
   const takerName = decl.takerName?.trim();
   const payerName = payment.payerName?.trim();
   const hasBothNames = Boolean(takerName && payerName);
-  const sim = calculateNameSimilarity(takerName, payerName);
+  const takerSim = calculateNameSimilarity(takerName, payerName);
+  const descSim =
+    payment.provider === 'husky'
+      ? calculateNameSimilarity(decl.description, payerName)
+      : 0;
+  const sim = Math.max(takerSim, descSim >= 0.2 ? 0.5 : 0);
 
   if (sim >= 0.5) {
     score += 40;
@@ -135,7 +185,7 @@ export function calculateMatchScore(
   } else if (sim >= 0.3) {
     score += 25;
     reasons.push('name_similarity');
-  } else if (hasBothNames && sim === 0) {
+  } else if (hasBothNames && sim === 0 && payment.provider !== 'husky') {
     // Both names are provided but have zero similarity (contradictory)
     score -= 25;
   }
