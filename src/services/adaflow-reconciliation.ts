@@ -67,6 +67,8 @@ export interface ReconciliationAuditRecord {
   unmatchedCount: number;
   details: Array<{
     asaasPaymentId: string;
+    paymentReferenceId?: string;
+    provider?: PaymentProvider;
     nfseNumber?: string;
     adaflowNfseId: number;
     date?: string;
@@ -588,16 +590,17 @@ export async function reconcileAdaflowDeclarations(
 
   await dbInstance.transaction('rw', dbInstance.payments, async () => {
     for (const decl of declarations) {
-      if (!decl.asaasPaymentId) continue;
+      const paymentId = (decl.paymentReferenceId || decl.asaasPaymentId)?.trim();
+      if (!paymentId) continue;
 
       const payment = await dbInstance.payments
         .where('sourcePaymentId')
-        .equals(decl.asaasPaymentId)
-        .and((p) => p.provider === 'asaas')
+        .equals(paymentId)
         .first();
 
       if (payment) {
         matchedCount++;
+        const providerLabel = payment.provider === 'husky' ? 'Husky' : 'Asaas';
         if (
           payment.declarationState === 'nao_declarado' ||
           payment.declarationState === 'falha_adaflow'
@@ -609,10 +612,12 @@ export async function reconcileAdaflowDeclarations(
           await dbInstance.payments.put(payment);
           updatedCount++;
           console.info(
-            `[PingouNota:Reconciliação] ✅ Cobrança Asaas ${decl.asaasPaymentId}: marcada como DECLARADA (Nota ${decl.nfseNumber || decl.adaflowNfseId}, Emissão: ${decl.date || 'N/A'})`,
+            `[PingouNota:Reconciliação] ✅ Pagamento/Transferência ${paymentId} (${providerLabel}): marcada como DECLARADA (Nota ${decl.nfseNumber || decl.adaflowNfseId}, Emissão: ${decl.date || 'N/A'})`,
           );
           const detailItem: ReconciliationAuditRecord['details'][number] = {
-            asaasPaymentId: decl.asaasPaymentId,
+            asaasPaymentId: paymentId,
+            paymentReferenceId: paymentId,
+            provider: payment.provider,
             nfseNumber: decl.nfseNumber,
             adaflowNfseId: decl.adaflowNfseId,
             date: decl.date,
@@ -625,10 +630,12 @@ export async function reconcileAdaflowDeclarations(
         } else {
           alreadyDeclaredCount++;
           console.info(
-            `[PingouNota:Reconciliação] ℹ️ Cobrança Asaas ${decl.asaasPaymentId}: já estava declarada anteriormente.`,
+            `[PingouNota:Reconciliação] ℹ️ Pagamento/Transferência ${paymentId} (${providerLabel}): já estava declarada anteriormente.`,
           );
           const detailItem: ReconciliationAuditRecord['details'][number] = {
-            asaasPaymentId: decl.asaasPaymentId,
+            asaasPaymentId: paymentId,
+            paymentReferenceId: paymentId,
+            provider: payment.provider,
             nfseNumber: decl.nfseNumber,
             adaflowNfseId: decl.adaflowNfseId,
             date: decl.date,
@@ -642,10 +649,11 @@ export async function reconcileAdaflowDeclarations(
       } else {
         unmatchedCount++;
         console.warn(
-          `[PingouNota:Reconciliação] ⚠️ [Atenção: Ação Manual Requerida] Cobrança Asaas ${decl.asaasPaymentId} (Nota ${decl.nfseNumber || decl.adaflowNfseId}): não encontrada na base local de pagamentos. Requer conferência manual.`,
+          `[PingouNota:Reconciliação] ⚠️ [Atenção: Ação Manual Requerida] Pagamento/Transferência ${paymentId} (Nota ${decl.nfseNumber || decl.adaflowNfseId}): não encontrada na base local de pagamentos. Requer conferência manual.`,
         );
         const detailItem: ReconciliationAuditRecord['details'][number] = {
-          asaasPaymentId: decl.asaasPaymentId,
+          asaasPaymentId: paymentId,
+          paymentReferenceId: paymentId,
           nfseNumber: decl.nfseNumber,
           adaflowNfseId: decl.adaflowNfseId,
           date: decl.date,
@@ -662,17 +670,19 @@ export async function reconcileAdaflowDeclarations(
       for (const note of unmatchedNotes) {
         unmatchedCount++;
         console.warn(
-          `[PingouNota:Reconciliação] ⚠️ [Atenção: Ação Manual Requerida] Nota ${note.nfseNumber || note.adaflowNfseId} (${note.takerName || 'sem tomador'}): sem referência Asaas identificada na descrição. Requer conferência manual.`,
+          `[PingouNota:Reconciliação] ⚠️ [Atenção: Ação Manual Requerida] Nota ${note.nfseNumber || note.adaflowNfseId} (${note.takerName || 'sem tomador'}): sem referência identificada na descrição. Requer conferência manual.`,
         );
+        const noteRefId = (note as any).paymentReferenceId || note.asaasPaymentId || '';
         const detailItem: ReconciliationAuditRecord['details'][number] = {
-          asaasPaymentId: note.asaasPaymentId || '',
+          asaasPaymentId: noteRefId,
+          paymentReferenceId: noteRefId,
           nfseNumber: note.nfseNumber,
           adaflowNfseId: note.adaflowNfseId,
           date: note.date,
           description: note.description,
           status: 'not_found',
           requiresManualAction: true,
-          reason: note.reason || 'Cobrança Asaas não encontrada na base local de pagamentos.',
+          reason: note.reason || 'Pagamento não encontrado na base local de pagamentos.',
         };
         if (note.takerName) detailItem.takerName = note.takerName;
         details.push(detailItem);
@@ -695,7 +705,7 @@ export async function reconcileAdaflowDeclarations(
   await saveLastReconciliationAudit(audit);
 
   console.info(
-    `[PingouNota:Reconciliação] 📊 Conciliação finalizada: ${matchedCount} correspondências (${updatedCount} recém-marcadas, ${alreadyDeclaredCount} já declaradas, ${unmatchedCount} não encontradas no Asaas).`,
+    `[PingouNota:Reconciliação] 📊 Conciliação finalizada: ${matchedCount} correspondências (${updatedCount} recém-marcadas, ${alreadyDeclaredCount} já declaradas, ${unmatchedCount} não encontradas nos pagamentos locais).`,
   );
 
   return {

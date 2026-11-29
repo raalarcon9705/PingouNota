@@ -20,6 +20,7 @@ export interface Payment {
   ambiguousIdentity: boolean;
   identityFingerprint: string | null;
   payerName: string | null;
+  payerDocument?: string | null;
   amountCents: number | null;
   currency: string | null;
   paymentDate: string | null;
@@ -69,6 +70,7 @@ export const paymentSchema = z.object({
   ambiguousIdentity: z.boolean(),
   identityFingerprint: z.string().nullable(),
   payerName: z.string().nullable(),
+  payerDocument: z.string().nullable().optional(),
   amountCents: z.number().int().nullable(),
   currency: z.string().nullable(),
   paymentDate: z.string().nullable(),

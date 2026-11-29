@@ -333,7 +333,7 @@ describe('App Navigation and Tab Integration', () => {
     fireEvent.click(screen.getByTestId('toggle-unmatched-details-btn'));
 
     const searchBtn = screen.getByRole('button', {
-      name: /buscar cobrança #932162415 no asaas/i,
+      name: /buscar #932162415/i,
     });
     fireEvent.click(searchBtn);
 

@@ -122,4 +122,14 @@ describe('SettingsScreen UI', () => {
     expect(screen.getByTestId('token-status-badge')).toHaveTextContent('Não configurado');
     expect(await getAdaflowToken()).toBeNull();
   });
+
+  it('renders "Diagnósticos e Logs" section with action buttons and handles actions', async () => {
+    render(<SettingsScreen />);
+
+    expect(screen.getByText('Diagnósticos e Logs')).toBeInTheDocument();
+    expect(screen.getByTestId('log-count-badge')).toBeInTheDocument();
+    expect(screen.getByTestId('download-logs-btn')).toHaveTextContent('Baixar Arquivo de Logs');
+    expect(screen.getByTestId('copy-logs-btn')).toHaveTextContent('Copiar Logs');
+    expect(screen.getByTestId('clear-logs-btn')).toHaveTextContent('Limpar Logs');
+  });
 });

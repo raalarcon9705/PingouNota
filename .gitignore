@@ -7,6 +7,8 @@ coverage/
 .DS_Store
 .env*
 *.log
+logs/*.log
+logs/
 *.zip
 *.curl
 pingounota-backup-*.json

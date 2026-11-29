@@ -112,7 +112,7 @@ describe('Adaflow Reconciliation Service', () => {
           description: 'Consultoria técnica 1002',
         },
         {
-          asaasPaymentId: '1003', // husky provider should not match
+          asaasPaymentId: '1003', // husky provider should match with parity
           adaflowNfseId: 8883,
           nfseNumber: 'Nº 3',
         },
@@ -128,8 +128,8 @@ describe('Adaflow Reconciliation Service', () => {
       const result = await reconcileAdaflowDeclarations(declarations, testDb);
 
       expect(result.declarationsFound).toBe(4);
-      expect(result.matchedCount).toBe(2); // 1001 and 1002
-      expect(result.updatedCount).toBe(1); // only 1001 was updated from nao_declarado
+      expect(result.matchedCount).toBe(3); // 1001, 1002, and 1003 (Husky parity!)
+      expect(result.updatedCount).toBe(2); // 1001 and 1003 were updated from nao_declarado
 
       const updatedP1 = await testDb.payments.get(['asaas', 'rec_01']);
       expect(updatedP1?.declarationState).toBe('marcado_localmente');
@@ -139,20 +139,22 @@ describe('Adaflow Reconciliation Service', () => {
       expect(unchangedP2?.declarationState).toBe('marcado_localmente');
       expect(unchangedP2?.manualDeclaredAt).toBe('2026-09-01T00:00:00.000Z');
 
-      const unchangedHusky = await testDb.payments.get(['husky', 'rec_03']);
-      expect(unchangedHusky?.declarationState).toBe('nao_declarado');
+      const updatedHusky = await testDb.payments.get(['husky', 'rec_03']);
+      expect(updatedHusky?.declarationState).toBe('marcado_localmente');
 
       // Verify audit trail record structure and storage
       const audit = await getLastReconciliationAudit();
       expect(audit).not.toBeNull();
       expect(audit?.declarationsFound).toBe(4);
-      expect(audit?.matchedCount).toBe(2);
-      expect(audit?.updatedCount).toBe(1);
+      expect(audit?.matchedCount).toBe(3);
+      expect(audit?.updatedCount).toBe(2);
       expect(audit?.alreadyDeclaredCount).toBe(1);
-      expect(audit?.unmatchedCount).toBe(2);
+      expect(audit?.unmatchedCount).toBe(1);
       expect(audit?.details).toHaveLength(4);
       expect(audit?.details[0]).toEqual({
         asaasPaymentId: '1001',
+        paymentReferenceId: '1001',
+        provider: 'asaas',
         nfseNumber: 'Nº 1',
         adaflowNfseId: 8881,
         date: '17/10/2026',
@@ -162,6 +164,8 @@ describe('Adaflow Reconciliation Service', () => {
       });
       expect(audit?.details[1]).toEqual({
         asaasPaymentId: '1002',
+        paymentReferenceId: '1002',
+        provider: 'asaas',
         nfseNumber: 'Nº 2',
         adaflowNfseId: 8882,
         date: '18/10/2026',
@@ -171,15 +175,18 @@ describe('Adaflow Reconciliation Service', () => {
       });
       expect(audit?.details[2]).toEqual({
         asaasPaymentId: '1003',
+        paymentReferenceId: '1003',
+        provider: 'husky',
         nfseNumber: 'Nº 3',
         adaflowNfseId: 8883,
         date: undefined,
         description: undefined,
-        status: 'not_found',
-        requiresManualAction: true,
+        status: 'updated',
+        requiresManualAction: false,
       });
       expect(audit?.details[3]).toEqual({
         asaasPaymentId: '9999',
+        paymentReferenceId: '9999',
         nfseNumber: undefined,
         adaflowNfseId: 8884,
         date: undefined,
@@ -194,19 +201,19 @@ describe('Adaflow Reconciliation Service', () => {
         expect.stringContaining('[PingouNota:Reconciliação] 🔄 Iniciando conciliação de 4 notas'),
       );
       expect(infoSpy).toHaveBeenCalledWith(
-        expect.stringContaining('[PingouNota:Reconciliação] ✅ Cobrança Asaas 1001: marcada como DECLARADA'),
+        expect.stringContaining('[PingouNota:Reconciliação] ✅ Pagamento/Transferência 1001 (Asaas): marcada como DECLARADA'),
       );
       expect(infoSpy).toHaveBeenCalledWith(
-        expect.stringContaining('[PingouNota:Reconciliação] ℹ️ Cobrança Asaas 1002: já estava declarada'),
-      );
-      expect(warnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('[Atenção: Ação Manual Requerida] Cobrança Asaas 1003 (Nota Nº 3): não encontrada'),
-      );
-      expect(warnSpy).toHaveBeenCalledWith(
-        expect.stringContaining('[Atenção: Ação Manual Requerida] Cobrança Asaas 9999 (Nota 8884): não encontrada'),
+        expect.stringContaining('[PingouNota:Reconciliação] ℹ️ Pagamento/Transferência 1002 (Asaas): já estava declarada'),
       );
       expect(infoSpy).toHaveBeenCalledWith(
-        expect.stringContaining('[PingouNota:Reconciliação] 📊 Conciliação finalizada: 2 correspondências (1 recém-marcadas, 1 já declaradas, 2 não encontradas no Asaas).'),
+        expect.stringContaining('[PingouNota:Reconciliação] ✅ Pagamento/Transferência 1003 (Husky): marcada como DECLARADA'),
+      );
+      expect(warnSpy).toHaveBeenCalledWith(
+        expect.stringContaining('[Atenção: Ação Manual Requerida] Pagamento/Transferência 9999 (Nota 8884): não encontrada'),
+      );
+      expect(infoSpy).toHaveBeenCalledWith(
+        expect.stringContaining('[PingouNota:Reconciliação] 📊 Conciliação finalizada: 3 correspondências'),
       );
 
       infoSpy.mockRestore();
@@ -506,8 +513,10 @@ describe('Adaflow Reconciliation Service', () => {
       expect(declarations).toHaveLength(2);
       expect(declarations[0]).toEqual({
         asaasPaymentId: '55443322',
+        paymentReferenceId: '55443322',
         adaflowNfseId: 201,
         nfseNumber: 'Nº 10',
+        takerName: 'Empresa A',
         date: '15/10/2026',
         amountCents: 10000,
         pdfUrl: '/files/nf-10.pdf',
@@ -515,8 +524,10 @@ describe('Adaflow Reconciliation Service', () => {
       });
       expect(declarations[1]).toEqual({
         asaasPaymentId: '99887766',
+        paymentReferenceId: '99887766',
         adaflowNfseId: 203,
         nfseNumber: 'Nº 12',
+        takerName: 'Empresa C',
         date: '17/10/2026',
         amountCents: 30000,
         pdfUrl: undefined,
@@ -565,10 +576,10 @@ describe('Adaflow Reconciliation Service', () => {
         expect.stringContaining('[PingouNota:Adaflow] 📄 Página 1: 2 notas encontradas. Próxima: /nfses?page=2'),
       );
       expect(infoSpy).toHaveBeenCalledWith(
-        expect.stringContaining('[PingouNota:Adaflow] ✅ Nota Nº 10 -> Vinculada à cobrança Asaas nº 55443322'),
+        expect.stringContaining('[PingouNota:Adaflow] ✅ Nota Nº 10 -> Vinculada à referência nº 55443322'),
       );
       expect(debugSpy).toHaveBeenCalledWith(
-        expect.stringContaining('[PingouNota:Adaflow] ℹ️ Nota Nº 11 (Empresa B): sem referência Asaas'),
+        expect.stringContaining('[PingouNota:Adaflow] ℹ️ Nota Nº 11 (Empresa B): sem referência identificada'),
       );
       expect(groupSpy).toHaveBeenCalledWith(
         expect.stringContaining('[PingouNota:Adaflow] 📊 Resumo de notas com referência Asaas encontradas'),

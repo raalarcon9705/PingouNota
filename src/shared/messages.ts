@@ -140,6 +140,7 @@ export const extensionMessageSchema = z.discriminatedUnion('type', [
     declarations: z.array(
       z.object({
         asaasPaymentId: z.string(),
+        paymentReferenceId: z.string().optional(),
         adaflowNfseId: z.number(),
         nfseNumber: z.string().optional(),
         date: z.string().optional(),
@@ -147,6 +148,7 @@ export const extensionMessageSchema = z.discriminatedUnion('type', [
         pdfUrl: z.string().optional(),
         description: z.string().optional(),
         takerName: z.string().optional(),
+        takerDocument: z.string().optional(),
       }),
     ),
     pagesScanned: z.number().optional(),

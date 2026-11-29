@@ -49,12 +49,56 @@ describe('Adaflow Matching Engine', () => {
       asaasPaymentId: '',
     };
     const result = calculateMatchScore(declNoId, basePayment);
-    // Amount (+50), Same day (+30), Name match (+20) = 100
-    expect(result.score).toBeGreaterThanOrEqual(90);
+    // Amount (+60), Name match (+40) = 100 (date proximity tiebreaker max +5, capped at 100)
+    expect(result.score).toBe(100);
     expect(result.isExactMatch).toBe(false);
     expect(result.reasons).toContain('amount_match');
     expect(result.reasons).toContain('date_proximity');
     expect(result.reasons).toContain('name_similarity');
+  });
+
+  it('matches with high score (100 points) on amount and taker name even when dates are 30+ days apart', () => {
+    const declDistantDate: AdaflowReconciledDeclaration = {
+      ...baseDecl,
+      asaasPaymentId: '',
+      date: '17/10/2026',
+    };
+    const paymentDistantDate: Payment = {
+      ...basePayment,
+      sourcePaymentId: '',
+      paymentDate: '2026-09-01', // 46 days apart
+    };
+    const result = calculateMatchScore(declDistantDate, paymentDistantDate);
+    // Amount (+60) + Name match (+40) = 100, no penalty for distant dates
+    expect(result.score).toBe(100);
+    expect(result.reasons).toContain('amount_match');
+    expect(result.reasons).toContain('name_similarity');
+    expect(result.reasons).not.toContain('date_proximity');
+
+    const candidates = findBestMatchCandidates([declDistantDate], [paymentDistantDate], 70);
+    expect(candidates).toHaveLength(1);
+    expect(candidates[0]?.status).toBe('suggested');
+    expect(candidates[0]?.suggestedPayment?.recordKey).toBe(paymentDistantDate.recordKey);
+  });
+
+  it('awards +50 points for matching CPF/CNPJ document', () => {
+    const declWithDoc: AdaflowReconciledDeclaration = {
+      ...baseDecl,
+      asaasPaymentId: '',
+      takerName: 'Outro Nome',
+      takerDocument: '12.345.678/0001-90',
+    };
+    const paymentWithDoc: Payment = {
+      ...basePayment,
+      sourcePaymentId: '',
+      payerName: 'Nome Distinto',
+      payerDocument: '12345678000190',
+    };
+    const result = calculateMatchScore(declWithDoc, paymentWithDoc);
+    // Amount (+60) + Document (+50) - Contradictory name (-25) = 85
+    expect(result.reasons).toContain('document_match');
+    expect(result.reasons).toContain('amount_match');
+    expect(result.score).toBeGreaterThanOrEqual(70);
   });
 
   it('rejects candidate when amount matches but date is over 15 days apart and names differ', () => {
@@ -136,17 +180,17 @@ describe('Adaflow Matching Engine', () => {
       date: '17/10/2026',
     };
 
-    // Candidate 1: amount match (+50), date within 3 days (+20), name match (+20) = 90
+    // Candidate 1: amount match (+60), partial name similarity (+25), date (+3) = 88
     const payment1: Payment = {
       ...basePayment,
       recordKey: 'pay_close_date',
       sourcePaymentId: '',
       paymentDate: '2026-10-15', // 2 days diff
-      payerName: 'SERGIVANDO ALAIR MARTINS',
+      payerName: 'SERGIVANDO SILVA',
       amountCents: 790,
     };
 
-    // Candidate 2: amount match (+50), exact same day (+30), name match (+20) = 100
+    // Candidate 2: amount match (+60), full name match (+40) = 100
     const payment2: Payment = {
       ...basePayment,
       recordKey: 'pay_exact_date',
@@ -156,13 +200,13 @@ describe('Adaflow Matching Engine', () => {
       amountCents: 790,
     };
 
-    // Candidate 3: date within 7 days (+10), amount (+50), name (+20) = 80
+    // Candidate 3: date within 7 days, amount (+60), contradictory name (-25) = 36
     const payment3: Payment = {
       ...basePayment,
       recordKey: 'pay_week_diff',
       sourcePaymentId: '',
       paymentDate: '2026-10-11', // 6 days diff
-      payerName: 'SERGIVANDO ALAIR MARTINS',
+      payerName: 'OUTRO CLIENTE TOTALMENTE DIFERENTE',
       amountCents: 790,
     };
 

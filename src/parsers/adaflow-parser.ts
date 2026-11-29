@@ -41,6 +41,7 @@ export interface AdaflowSlideoverTaker {
 
 export interface AdaflowSlideoverDetail {
   asaasPaymentId: string | null;
+  paymentReferenceId?: string | null;
   description?: string;
   taker?: AdaflowSlideoverTaker;
 }
@@ -56,19 +57,29 @@ function resolveDocument(htmlOrDoc: string | Document | Element): Document | Ele
 }
 
 /**
- * Extracts Asaas Payment ID using robust candidate punctuation matching and normalization:
+ * Extracts payment reference ID (Asaas or Husky) using robust candidate punctuation matching and normalization:
  * Captures tokens like 89.155.748, 89 155 748, 89-155748, 891557/1, etc.
  * Normalizes all punctuation to digits and verifies length.
  */
-export function extractAsaasPaymentId(text: string | null | undefined): string | null {
+export function extractPaymentReferenceId(text: string | null | undefined): string | null {
   if (!text) return null;
 
   const patterns = [
+    // Asaas patterns
     /referente [aà] cobran[çc]a Asaas\s*(?:n[º°o\.]|num\.?|#)?\s*([0-9][0-9\.\s\-_/]*[0-9]|\d+)/i,
     /cobran[çc]a Asaas\s*(?:n[º°o\.]|num\.?|#)?\s*([0-9][0-9\.\s\-_/]*[0-9]|\d+)/i,
     /Asaas\s*(?:n[º°o\.]|num\.?|#)?\s*([0-9][0-9\.\s\-_/]*[0-9]|\d+)/i,
-    /referente [aà] cobran[çc]a\s*(?:n[º°o\.]|num\.?|#)?\s*([0-9][0-9\.\s\-_/]*[0-9]|\d{7,12})/i,
-    /cobran[çc]a\s*(?:n[º°o\.]|num\.?|#)\s*([0-9][0-9\.\s\-_/]*[0-9]|\d{7,12})/i,
+
+    // Husky patterns
+    /referente [aà] transfer[eê]ncia Husky\s*(?:n[º°o\.]|num\.?|#|id)?\s*([0-9][0-9\.\s\-_/]*[0-9]|\d+)/i,
+    /transfer[eê]ncia Husky\s*(?:n[º°o\.]|num\.?|#|id)?\s*([0-9][0-9\.\s\-_/]*[0-9]|\d+)/i,
+    /Husky\s*(?:n[º°o\.]|num\.?|#|id|transfer[eê]ncia)?\s*([0-9][0-9\.\s\-_/]*[0-9]|\d+)/i,
+    /referente [aà] transfer[eê]ncia internacional\s*(?:n[º°o\.]|num\.?|#)?\s*([0-9][0-9\.\s\-_/]*[0-9]|\d+)/i,
+    /transfer[eê]ncia internacional\s*(?:n[º°o\.]|num\.?|#)?\s*([0-9][0-9\.\s\-_/]*[0-9]|\d+)/i,
+
+    // Generic cobrança or transferência patterns
+    /referente [aà] (?:cobran[çc]a|transfer[eê]ncia)\s*(?:n[º°o\.]|num\.?|#)?\s*([0-9][0-9\.\s\-_/]*[0-9]|\d{7,12})/i,
+    /(?:cobran[çc]a|transfer[eê]ncia)\s*(?:n[º°o\.]|num\.?|#)\s*([0-9][0-9\.\s\-_/]*[0-9]|\d{7,12})/i,
   ];
 
   for (const regex of patterns) {
@@ -79,7 +90,7 @@ export function extractAsaasPaymentId(text: string | null | undefined): string |
       if (cleaned.length >= 7) {
         return cleaned;
       }
-      // Constrain fallback to the context near the Asaas mention
+      // Constrain fallback to the context near the match mention
       const contextStartIndex = Math.max(0, (match.index ?? 0) - 20);
       const nearbyContext = text.slice(contextStartIndex, (match.index ?? 0) + match[0].length + 50);
       const fallbackMatch = nearbyContext.match(/(?:^|\D)(\d{8,12})(?:\D|$)/);
@@ -91,7 +102,7 @@ export function extractAsaasPaymentId(text: string | null | undefined): string |
   }
 
   // Handle case where text itself is purely a formatted numeric token (e.g. "89.155.748" or "932162415")
-  // Strict minimum length >= 7 ensures internal Adaflow NFSe numbers like "78" are never misidentified as Asaas payment IDs.
+  // Strict minimum length >= 7 ensures internal Adaflow NFSe numbers like "78" are never misidentified as payment IDs.
   const trimmed = text.trim();
   if (/^[0-9][0-9\.\s\-_/]*[0-9]$|^\d+$/.test(trimmed)) {
     const cleaned = trimmed.replace(/\D/g, '');
@@ -102,6 +113,8 @@ export function extractAsaasPaymentId(text: string | null | undefined): string |
 
   return null;
 }
+
+export const extractAsaasPaymentId = extractPaymentReferenceId;
 
 /**
  * Parses an individual Adaflow invoice card element.
@@ -412,11 +425,11 @@ export function parseAdaflowSlideover(
       undefined;
   }
 
-  // Extract Asaas Payment ID strictly from the service description first,
+  // Extract payment reference ID strictly from the service description first,
   // falling back to full text only if not resolved from description.
-  const asaasPaymentId =
-    extractAsaasPaymentId(description) ||
-    extractAsaasPaymentId(
+  const refId =
+    extractPaymentReferenceId(description) ||
+    extractPaymentReferenceId(
       [
         description,
         frame?.textContent,
@@ -491,7 +504,8 @@ export function parseAdaflowSlideover(
   }
 
   return {
-    asaasPaymentId,
+    asaasPaymentId: refId,
+    paymentReferenceId: refId,
     description,
     taker,
   };

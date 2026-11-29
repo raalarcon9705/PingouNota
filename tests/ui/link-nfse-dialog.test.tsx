@@ -70,9 +70,35 @@ describe('LinkNfseDialog Component', () => {
     expect(screen.getByText('Vincular Pagamento a NFSe')).toBeInTheDocument();
 
     // Check payment summary
+    expect(screen.getByTestId('summary-provider')).toHaveTextContent('[Asaas]');
     expect(screen.getByText('Empresa Alpha Ltda')).toBeInTheDocument();
     expect(screen.getByText('R$ 1.500,00')).toBeInTheDocument();
     expect(screen.getByText(/pay_123456/)).toBeInTheDocument();
+  });
+
+  it('displays [Husky] badge and formats USD amount properly', () => {
+    const huskyPayment: Payment = {
+      ...dummyPayment,
+      provider: 'husky',
+      currency: 'USD',
+      amountCents: 330000,
+      payerName: 'Modular Teams Co',
+      sourcePaymentId: '2052275',
+    };
+
+    render(
+      <LinkNfseDialog
+        isOpen={true}
+        payments={[huskyPayment]}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId('summary-provider')).toHaveTextContent('[Husky]');
+    expect(screen.getByTestId('summary-amount')).toHaveTextContent('$ 3,300.00');
+    expect(screen.getByTestId('summary-payer')).toHaveTextContent('Modular Teams Co');
+    expect(screen.getByTestId('summary-id')).toHaveTextContent('#2052275');
   });
 
   it('allows selecting an Adaflow note from dropdown and submitting', async () => {

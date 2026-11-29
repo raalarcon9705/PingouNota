@@ -159,7 +159,7 @@ describe('ReconciliationCard (Apple HIG)', () => {
     expect(item66).toBeInTheDocument();
     expect(item66).toHaveTextContent('Nota 66 • 11/11/2026');
     expect(item66).toHaveTextContent('Tomador: Empresa Alpha Ltda');
-    expect(item66).toHaveTextContent('ID Asaas (da descrição): 891557');
+    expect(item66).toHaveTextContent('ID de Referência (da descrição): 891557');
     expect(item66).toHaveTextContent(
       'Descrição do serviço: Desenvolvimento de software referente a cobranca Asaas 891557',
     );
@@ -172,10 +172,10 @@ describe('ReconciliationCard (Apple HIG)', () => {
     expect(item67).toBeInTheDocument();
     expect(item67).toHaveTextContent('Nota 67 • 12/11/2026');
     expect(item67).toHaveTextContent('Tomador: Empresa Beta S/A');
-    expect(item67).toHaveTextContent('ID Asaas (da descrição): (não identificado)');
+    expect(item67).toHaveTextContent('ID de Referência (da descrição): (não identificado)');
     expect(item67).toHaveTextContent('Descrição do serviço: Consultoria e mentoria avulsa');
     expect(item67).toHaveTextContent(
-      'Motivo: Cobrança Asaas não encontrada na base local de pagamentos.',
+      'Motivo: Pagamento não encontrado na base local de pagamentos.',
     );
   });
 
@@ -218,7 +218,7 @@ describe('ReconciliationCard (Apple HIG)', () => {
     fireEvent.click(copyBtn);
 
     expect(writeTextMock).toHaveBeenCalledWith(
-      expect.stringContaining('ID Asaas (da descrição): 891557'),
+      expect.stringContaining('ID de Referência (da descrição): 891557'),
     );
     expect(writeTextMock).toHaveBeenCalledWith(
       expect.stringContaining('NFSe: 66'),
@@ -351,15 +351,15 @@ describe('ReconciliationCard (Apple HIG)', () => {
     fireEvent.click(screen.getByTestId('toggle-unmatched-details-btn'));
 
     const searchBtn = screen.getByRole('button', {
-      name: 'Buscar cobrança #89155748 no Asaas',
+      name: 'Buscar #89155748',
     });
     expect(searchBtn).toBeInTheDocument();
-    expect(searchBtn).toHaveTextContent('Buscar cobrança #89155748 no Asaas');
+    expect(searchBtn).toHaveTextContent('Buscar #89155748');
 
     // Truncated ID note should NOT have search button
     expect(
       screen.queryByRole('button', {
-        name: /Buscar cobrança #89 no Asaas/,
+        name: /Buscar #89$/,
       }),
     ).not.toBeInTheDocument();
 
@@ -434,5 +434,93 @@ describe('ReconciliationCard (Apple HIG)', () => {
       fireEvent.click(linkBtn);
     });
     expect(onLink).toHaveBeenCalledWith(1066, '66', unlinkedPayments[0]);
+  });
+
+  it('displays provider badges, multi-currency formatting, and supports provider filter', async () => {
+    const unlinkedPayments: Payment[] = [
+      {
+        provider: 'asaas',
+        recordKey: 'asaas_pay_1',
+        sourcePaymentId: '89155748',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Empresa Alpha',
+        amountCents: 150000,
+        currency: 'BRL',
+        paymentDate: '2026-11-20',
+        sourceStatus: 'RECEIVED',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: '2026-11-20T10:00:00Z',
+        manualDeclaredAt: null,
+      },
+      {
+        provider: 'husky',
+        recordKey: 'husky_pay_2',
+        sourcePaymentId: '2052275',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Modular Teams Co',
+        amountCents: 330000,
+        currency: 'USD',
+        paymentDate: '2026-11-21',
+        sourceStatus: 'Na conta',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: '2026-11-21T10:00:00Z',
+        manualDeclaredAt: null,
+      },
+    ];
+
+    const audit: ReconciliationAuditRecord = {
+      timestamp: new Date().toISOString(),
+      declarationsFound: 1,
+      matchedCount: 0,
+      updatedCount: 0,
+      alreadyDeclaredCount: 0,
+      unmatchedCount: 1,
+      details: [
+        {
+          asaasPaymentId: '2052275',
+          nfseNumber: '70',
+          adaflowNfseId: 1070,
+          status: 'not_found',
+          requiresManualAction: true,
+        },
+      ],
+    };
+
+    render(
+      <ReconciliationCard
+        audit={audit}
+        unlinkedPayments={unlinkedPayments}
+        onLinkPaymentToNote={vi.fn()}
+      />,
+    );
+
+    // Warning text is provider-neutral
+    expect(
+      screen.getByText(
+        'Algumas notas emitidas na Adaflow não foram encontradas nos pagamentos locais (Asaas / Husky).',
+      ),
+    ).toBeInTheDocument();
+
+    // Expand
+    fireEvent.click(screen.getByTestId('toggle-unmatched-details-btn'));
+
+    const select = screen.getByTestId('select-payment-1070');
+    // Check Asaas option
+    expect(select).toHaveTextContent('[Asaas] #89155748 - Empresa Alpha (R$ 1.500,00)');
+    // Check Husky option with USD formatting ($ 3,300.00)
+    expect(select).toHaveTextContent('[Husky] #2052275 - Modular Teams Co ($ 3,300.00)');
+
+    // Filter by Husky only
+    const filterSelect = screen.getByTestId('provider-filter-1070');
+    fireEvent.change(filterSelect, { target: { value: 'husky' } });
+
+    expect(select).not.toHaveTextContent('[Asaas]');
+    expect(select).toHaveTextContent('[Husky] #2052275 - Modular Teams Co ($ 3,300.00)');
   });
 });

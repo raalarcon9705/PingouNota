@@ -13,6 +13,7 @@
     "zip": "wxt zip",
     "test": "vitest run",
     "test:watch": "vitest",
+    "logs": "node scripts/log-server.mjs",
     "postinstall": "wxt prepare"
   },
   "dependencies": {

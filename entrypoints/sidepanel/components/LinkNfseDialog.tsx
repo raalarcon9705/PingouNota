@@ -150,6 +150,14 @@ export const LinkNfseDialog: React.FC<LinkNfseDialogProps> = ({
             {payments.length === 1 && singlePayment ? (
               <div className="summary-single-payment">
                 <div className="summary-row">
+                  <span className="summary-label">Provedor:</span>
+                  <span className="summary-value" data-testid="summary-provider">
+                    <span className="provider-badge">
+                      {singlePayment.provider === 'husky' ? '[Husky]' : '[Asaas]'}
+                    </span>
+                  </span>
+                </div>
+                <div className="summary-row">
                   <span className="summary-label">Pagador:</span>
                   <span className="summary-value" data-testid="summary-payer">
                     {singlePayment.payerName || 'Não identificado'}
@@ -168,7 +176,7 @@ export const LinkNfseDialog: React.FC<LinkNfseDialogProps> = ({
                   </span>
                 </div>
                 <div className="summary-row">
-                  <span className="summary-label">ID da cobrança:</span>
+                  <span className="summary-label">ID de Referência:</span>
                   <span className="summary-value payment-id-tag" data-testid="summary-id">
                     #{singlePayment.sourcePaymentId || singlePayment.recordKey}
                   </span>
@@ -176,6 +184,16 @@ export const LinkNfseDialog: React.FC<LinkNfseDialogProps> = ({
               </div>
             ) : (
               <div className="summary-multiple-payments">
+                <div className="summary-row">
+                  <span className="summary-label">Provedores:</span>
+                  <span className="summary-value" data-testid="summary-providers">
+                    {Array.from(
+                      new Set(
+                        payments.map((p) => (p.provider === 'husky' ? '[Husky]' : '[Asaas]')),
+                      ),
+                    ).join(' ')}
+                  </span>
+                </div>
                 <div className="summary-row">
                   <span className="summary-label">Quantidade:</span>
                   <span className="summary-value">

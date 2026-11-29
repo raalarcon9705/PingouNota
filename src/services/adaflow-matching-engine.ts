@@ -75,7 +75,7 @@ export function calculateMatchScore(
   decl: AdaflowReconciledDeclaration,
   payment: Payment,
 ): MatchScoreResult {
-  const declId = decl.asaasPaymentId?.trim();
+  const declId = (decl.paymentReferenceId || decl.asaasPaymentId)?.trim();
   const paymentId = payment.sourcePaymentId?.trim();
 
   // 1. Conflicting explicit IDs disqualification:
@@ -100,47 +100,58 @@ export function calculateMatchScore(
   let score = 0;
   const reasons: MatchScoreResult['reasons'] = [];
 
-  // 2. Amount match (+50)
+  // 2. Exact amount match (+60)
   if (
     typeof decl.amountCents === 'number' &&
     typeof payment.amountCents === 'number' &&
     decl.amountCents === payment.amountCents &&
     decl.amountCents > 0
   ) {
-    score += 50;
+    score += 60;
     reasons.push('amount_match');
   }
 
-  // 3. Date proximity (+10 to +30)
-  const declDate = parseBrDate(decl.date);
-  const payDate = payment.paymentDate ? parseBrDate(payment.paymentDate) : null;
-  if (declDate && payDate) {
-    const diffMs = Math.abs(declDate.getTime() - payDate.getTime());
-    const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
-    if (diffDays === 0) {
-      score += 30;
-      reasons.push('date_proximity');
-    } else if (diffDays <= 3) {
-      score += 20;
-      reasons.push('date_proximity');
-    } else if (diffDays <= 7) {
-      score += 10;
-      reasons.push('date_proximity');
-    }
+  // 3. Document match (+50)
+  const declDoc = (decl.takerDocument || (decl as any).document)?.replace(/\D/g, '');
+  const payDoc = (payment.payerDocument || (payment as any).document)?.replace(/\D/g, '');
+  if (declDoc && payDoc && declDoc.length >= 8 && declDoc === payDoc) {
+    score += 50;
+    reasons.push('document_match');
   }
 
-  // 4. Name similarity (+20) or contradictory penalty (-25)
+  // 4. Name similarity (+40 if sim >= 0.5, +25 if sim >= 0.3)
   const takerName = decl.takerName?.trim();
   const payerName = payment.payerName?.trim();
   const hasBothNames = Boolean(takerName && payerName);
   const sim = calculateNameSimilarity(takerName, payerName);
 
   if (sim >= 0.5) {
-    score += 20;
+    score += 40;
+    reasons.push('name_similarity');
+  } else if (sim >= 0.3) {
+    score += 25;
     reasons.push('name_similarity');
   } else if (hasBothNames && sim === 0) {
     // Both names are provided but have zero similarity (contradictory)
     score -= 25;
+  }
+
+  // 5. Optional low-priority tie-breaker: date proximity (max +5, no penalty for distant dates)
+  const declDate = parseBrDate(decl.date);
+  const payDate = payment.paymentDate ? parseBrDate(payment.paymentDate) : null;
+  if (declDate && payDate) {
+    const diffMs = Math.abs(declDate.getTime() - payDate.getTime());
+    const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+    if (diffDays === 0) {
+      score += 5;
+      reasons.push('date_proximity');
+    } else if (diffDays <= 3) {
+      score += 3;
+      reasons.push('date_proximity');
+    } else if (diffDays <= 7) {
+      score += 1;
+      reasons.push('date_proximity');
+    }
   }
 
   return {
@@ -159,7 +170,7 @@ export function findBestMatchCandidates(
 
   const results: ReconciliationCandidate[] = declarations.map((decl) => {
     // Check exact first
-    const declId = decl.asaasPaymentId?.trim();
+    const declId = (decl.paymentReferenceId || decl.asaasPaymentId)?.trim();
     if (declId) {
       const exact = unlinkedPayments.find((p) => p.sourcePaymentId?.trim() === declId);
       if (exact) {

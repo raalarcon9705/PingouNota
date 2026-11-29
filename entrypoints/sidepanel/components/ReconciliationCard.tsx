@@ -4,7 +4,7 @@ import type {
   AdaflowSyncState,
   ReconciliationAuditRecord,
 } from '../../../src/services/adaflow-reconciliation';
-import { formatCurrencyPtBr } from './SuggestionPairCard';
+import { formatCurrency } from './PaymentRow';
 
 export interface ReconciliationCardProps {
   syncState?: AdaflowSyncState | null;
@@ -75,6 +75,7 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
   const [isDismissed, setIsDismissed] = useState<boolean>(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [selectedPayments, setSelectedPayments] = useState<Record<number, string>>({});
+  const [providerFilter, setProviderFilter] = useState<'all' | 'asaas' | 'husky'>('all');
   const [searchingId, setSearchingId] = useState<string | null>(null);
   const [linkingNoteId, setLinkingNoteId] = useState<number | null>(null);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -139,9 +140,10 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
     note: NonNullable<ReconciliationAuditRecord['details']>[number],
     itemKey: string,
   ) => {
-    const idText = note.asaasPaymentId
-      ? `ID Asaas (da descrição): ${note.asaasPaymentId}`
-      : 'ID Asaas (da descrição): (não identificado)';
+    const idDisplay = note.paymentReferenceId || note.asaasPaymentId;
+    const idText = idDisplay
+      ? `ID de Referência (da descrição): ${idDisplay}`
+      : 'ID de Referência (da descrição): (não identificado)';
     const nfseText = note.nfseNumber ? `NFSe: ${note.nfseNumber}` : `NFSe ID: ${note.adaflowNfseId}`;
     const descText = note.description ? `Descrição: ${note.description}` : '';
     const textToCopy = [idText, nfseText, descText].filter(Boolean).join('\n');
@@ -249,7 +251,7 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                   )}
                 </div>
                 <p className="audit-warning-desc">
-                  Algumas notas emitidas na Adaflow não foram encontradas nos pagamentos do Asaas.
+                  Algumas notas emitidas na Adaflow não foram encontradas nos pagamentos locais (Asaas / Husky).
                 </p>
                 <div className="audit-warning-actions">
                   {onNavigateReconciliation && (
@@ -284,7 +286,13 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                   {unmatchedNotes.map((note, idx) => {
                     const itemKey = `${note.adaflowNfseId}-${note.asaasPaymentId || idx}`;
                     const isCopied = copiedKey === itemKey;
-                    const asaasIdDisplay = note.asaasPaymentId || '(não identificado)';
+                    const refIdDisplay =
+                      note.paymentReferenceId || note.asaasPaymentId || '(não identificado)';
+
+                    const filteredUnlinkedPayments = unlinkedPayments.filter((p) => {
+                      if (providerFilter === 'all') return true;
+                      return p.provider === providerFilter;
+                    });
 
                     return (
                       <article
@@ -306,8 +314,8 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
 
                         <div className="unmatched-item-body">
                           <div className="unmatched-field">
-                            <span className="unmatched-field-label">ID Asaas (da descrição):</span>{' '}
-                            <code className="unmatched-code">{asaasIdDisplay}</code>
+                            <span className="unmatched-field-label">ID de Referência (da descrição):</span>{' '}
+                            <code className="unmatched-code">{refIdDisplay}</code>
                           </div>
                           {note.description && (
                             <div className="unmatched-field unmatched-desc">
@@ -319,7 +327,7 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                             <span className="unmatched-field-label">Motivo:</span>{' '}
                             <span>
                               {note.reason ||
-                                'Cobrança Asaas não encontrada na base local de pagamentos.'}
+                                'Pagamento não encontrado na base local de pagamentos.'}
                             </span>
                           </div>
                         </div>
@@ -341,12 +349,12 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                                 className="btn btn-secondary btn-sm btn-search-asaas"
                                 onClick={() => handleSearch(note.asaasPaymentId!)}
                                 disabled={searchingId === note.asaasPaymentId}
-                                aria-label={`Buscar cobrança #${note.asaasPaymentId} no Asaas`}
+                                aria-label={`Buscar #${note.asaasPaymentId}`}
                                 data-testid={`search-asaas-btn-${note.adaflowNfseId}`}
                               >
                                 {searchingId === note.asaasPaymentId
                                   ? 'Buscando...'
-                                  : `Buscar cobrança #${note.asaasPaymentId} no Asaas`}
+                                  : `Buscar #${note.asaasPaymentId}`}
                               </button>
                             )}
                           {note.asaasPaymentId && onManualMarkPayment && (
@@ -362,6 +370,21 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
 
                         {onLinkPaymentToNote && (
                           <div className="audit-unmatched-link-row">
+                            <div className="audit-filter-toggle-group">
+                              <select
+                                className="audit-provider-filter-select"
+                                data-testid={`provider-filter-${note.adaflowNfseId}`}
+                                value={providerFilter}
+                                onChange={(e) =>
+                                  setProviderFilter(e.target.value as 'all' | 'asaas' | 'husky')
+                                }
+                                aria-label="Filtrar por provedor"
+                              >
+                                <option value="all">Todos</option>
+                                <option value="asaas">Asaas</option>
+                                <option value="husky">Husky</option>
+                              </select>
+                            </div>
                             <select
                               id={`link-select-${note.adaflowNfseId}`}
                               className="audit-select-payment"
@@ -374,28 +397,29 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                               }
                               disabled={
                                 linkingNoteId === note.adaflowNfseId ||
-                                !unlinkedPayments?.length
+                                !filteredUnlinkedPayments.length
                               }
-                              aria-label={`Vincular nota ${note.nfseNumber || note.adaflowNfseId} a cobrança`}
+                              aria-label={`Vincular nota ${note.nfseNumber || note.adaflowNfseId} a pagamento`}
                               data-testid={`select-payment-${note.adaflowNfseId}`}
                             >
                               <option value="">
-                                {!unlinkedPayments?.length
-                                  ? 'Nenhuma cobrança não vinculada disponível'
-                                  : 'Selecione uma cobrança...'}
+                                {!filteredUnlinkedPayments.length
+                                  ? 'Nenhum pagamento não vinculado disponível'
+                                  : 'Selecione um pagamento...'}
                               </option>
-                              {unlinkedPayments?.map((p) => {
+                              {filteredUnlinkedPayments.map((p) => {
+                                const providerBadge = p.provider === 'husky' ? '[Husky]' : '[Asaas]';
                                 const labelId = p.sourcePaymentId
                                   ? `#${p.sourcePaymentId}`
                                   : p.recordKey;
                                 const payer = p.payerName ? ` - ${p.payerName}` : '';
                                 const amount =
                                   p.amountCents != null
-                                    ? ` (${formatCurrencyPtBr(p.amountCents)})`
+                                    ? ` (${formatCurrency(p.amountCents, p.currency)})`
                                     : '';
                                 return (
                                   <option key={p.recordKey} value={p.recordKey}>
-                                    {labelId}
+                                    {providerBadge} {labelId}
                                     {payer}
                                     {amount}
                                   </option>

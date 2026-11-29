@@ -6,6 +6,7 @@ import type { TakerProfile } from '../domain/taker';
 
 export interface AdaflowReconciledDeclaration {
   asaasPaymentId: string;
+  paymentReferenceId?: string;
   adaflowNfseId: number;
   nfseNumber?: string;
   date?: string;
@@ -13,6 +14,7 @@ export interface AdaflowReconciledDeclaration {
   pdfUrl?: string;
   description?: string;
   takerName?: string;
+  takerDocument?: string;
 }
 
 export interface AdaflowImportedTaker {
@@ -240,9 +242,9 @@ export async function fetchAdaflowDeclarations(
         if (slideoverDetail.description && slideoverDetail.description.trim().length > 15) {
           const rawDesc = slideoverDetail.description.trim();
           const cleanedDesc = rawDesc
-            .replace(/[-–—,]?\s*referente [aà] cobran[çc]a Asaas\s*(?:n[º°o\.]|num\.?|#)?\s*[0-9][0-9\.\s\-_/]*[0-9]?/gi, '')
-            .replace(/[-–—,]?\s*cobran[çc]a Asaas\s*(?:n[º°o\.]|num\.?|#)?\s*[0-9][0-9\.\s\-_/]*[0-9]?/gi, '')
-            .replace(/[-–—,]?\s*Asaas\s*(?:n[º°o\.]|num\.?|#)?\s*[0-9][0-9\.\s\-_/]*[0-9]?/gi, '')
+            .replace(/[-–—,]?\s*referente [aà] (?:cobran[çc]a Asaas|transfer[eê]ncia Husky)\s*(?:n[º°o\.]|num\.?|#)?\s*[0-9][0-9\.\s\-_/]*[0-9]?/gi, '')
+            .replace(/[-–—,]?\s*(?:cobran[çc]a Asaas|transfer[eê]ncia Husky|transfer[eê]ncia internacional)\s*(?:n[º°o\.]|num\.?|#)?\s*[0-9][0-9\.\s\-_/]*[0-9]?/gi, '')
+            .replace(/[-–—,]?\s*(?:Asaas|Husky)\s*(?:n[º°o\.]|num\.?|#|id)?\s*[0-9][0-9\.\s\-_/]*[0-9]?/gi, '')
             .replace(/\s{2,}/g, ' ')
             .trim()
             .replace(/[,\-–—\.\s]+$/, '');
@@ -262,42 +264,51 @@ export async function fetchAdaflowDeclarations(
           }
         }
 
-        const hasAsaasId = Boolean(slideoverDetail.asaasPaymentId);
+        const refId = slideoverDetail.paymentReferenceId || slideoverDetail.asaasPaymentId;
+        const hasRefId = Boolean(refId);
         allScannedNotes.push({
           adaflowNfseId: invoice.adaflowNfseId,
           nfseNumber: invoice.nfseNumber || undefined,
           takerName: takerName || invoice.takerName || undefined,
           date: invoice.date || undefined,
-          asaasPaymentId: slideoverDetail.asaasPaymentId,
+          asaasPaymentId: refId,
           description: slideoverDetail.description,
-          requiresManualAction: !hasAsaasId,
-          reason: !hasAsaasId ? 'Cobrança Asaas não encontrada na base local de pagamentos.' : undefined,
+          requiresManualAction: !hasRefId,
+          reason: !hasRefId ? 'Pagamento/Transferência não encontrado na base local de pagamentos.' : undefined,
         });
 
-        if (slideoverDetail.asaasPaymentId) {
+        if (refId) {
           console.info(
-            `[PingouNota:Adaflow] ✅ Nota ${invoice.nfseNumber || invoice.adaflowNfseId} -> Vinculada à cobrança Asaas nº ${slideoverDetail.asaasPaymentId}`,
+            `[PingouNota:Adaflow] ✅ Nota ${invoice.nfseNumber || invoice.adaflowNfseId} -> Vinculada à referência nº ${refId}`,
           );
           if (slideoverDetail.description) {
             console.debug(
               `[PingouNota:Adaflow] 📝 Descrição da nota ${invoice.nfseNumber || invoice.adaflowNfseId}: ${slideoverDetail.description}`,
             );
           }
-          reconciledDeclarations.push({
-            asaasPaymentId: slideoverDetail.asaasPaymentId,
+          const declItem: AdaflowReconciledDeclaration = {
+            asaasPaymentId: refId,
+            paymentReferenceId: refId,
             adaflowNfseId: invoice.adaflowNfseId,
             nfseNumber: invoice.nfseNumber || undefined,
             date: invoice.date || undefined,
             amountCents: invoice.amountCents,
             pdfUrl: invoice.pdfUrl,
             description: slideoverDetail.description,
-          });
+          };
+          if (takerName || invoice.takerName) {
+            declItem.takerName = takerName || invoice.takerName || undefined;
+          }
+          if (slideoverDetail.taker?.document) {
+            declItem.takerDocument = slideoverDetail.taker.document;
+          }
+          reconciledDeclarations.push(declItem);
         } else {
           console.debug(
-            `[PingouNota:Adaflow] ℹ️ Nota ${invoice.nfseNumber || invoice.adaflowNfseId} (${invoice.takerName || 'sem tomador'}): sem referência Asaas`,
+            `[PingouNota:Adaflow] ℹ️ Nota ${invoice.nfseNumber || invoice.adaflowNfseId} (${invoice.takerName || 'sem tomador'}): sem referência identificada`,
           );
           console.warn(
-            `⚠️ [Atenção: Ação Manual Requerida] Nota ${invoice.nfseNumber || invoice.adaflowNfseId} (${invoice.takerName || 'sem tomador'}): sem referência Asaas identificada na descrição.`,
+            `⚠️ [Atenção: Ação Manual Requerida] Nota ${invoice.nfseNumber || invoice.adaflowNfseId} (${invoice.takerName || 'sem tomador'}): sem referência identificada na descrição.`,
           );
           if (slideoverDetail.description) {
             console.debug(

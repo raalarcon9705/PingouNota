@@ -4,6 +4,12 @@ import {
   saveAdaflowToken,
   removeAdaflowToken,
 } from '../../../src/services/adaflow/settings';
+import {
+  downloadLogFile,
+  exportLogsAsText,
+  getRecentLogs,
+  clearLogs,
+} from '../../../src/services/logger';
 import DataSettingsScreen from './DataSettingsScreen';
 
 export interface SettingsScreenProps {
@@ -20,6 +26,22 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onDataChanged })
   } | null>(null);
   const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const [logCount, setLogCount] = useState<number>(0);
+  const [copyLogFeedback, setCopyLogFeedback] = useState<string | null>(null);
+  const [isClearingLogs, setIsClearingLogs] = useState(false);
+
+  const refreshLogCount = async () => {
+    try {
+      const logs = await getRecentLogs();
+      setLogCount(logs.length);
+    } catch {
+      // Ignore
+    }
+  };
+
+  useEffect(() => {
+    refreshLogCount();
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
@@ -214,6 +236,71 @@ export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onDataChanged })
               </div>
             )}
           </form>
+        </div>
+
+        <div className="settings-card" data-testid="diagnostics-logs-card">
+          <div className="settings-card-header">
+            <h3>Diagnósticos e Logs</h3>
+            <span className="badge badge-muted" data-testid="log-count-badge">
+              {logCount} {logCount === 1 ? 'registro' : 'registros'}
+            </span>
+          </div>
+          <p className="settings-description">
+            O PingouNota registra eventos locais para diagnóstico e depuração.
+            Você pode baixar o arquivo <code>pingounota.log</code> ou enviar para o
+            servidor local executando <code>npm run logs</code>.
+          </p>
+
+          <div className="settings-actions diagnostics-actions">
+            <button
+              type="button"
+              className="btn btn-primary"
+              data-testid="download-logs-btn"
+              onClick={async () => {
+                await downloadLogFile();
+              }}
+            >
+              📥 Baixar Arquivo de Logs (pingounota.log)
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-testid="copy-logs-btn"
+              onClick={async () => {
+                try {
+                  const text = await exportLogsAsText();
+                  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+                    await navigator.clipboard.writeText(text);
+                    setCopyLogFeedback('✓ Copiado!');
+                    setTimeout(() => setCopyLogFeedback(null), 2000);
+                  }
+                } catch (err) {
+                  console.error('[PingouNota] Erro ao copiar logs:', err);
+                }
+              }}
+            >
+              {copyLogFeedback || '📋 Copiar Logs'}
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              data-testid="clear-logs-btn"
+              disabled={isClearingLogs || logCount === 0}
+              onClick={async () => {
+                try {
+                  setIsClearingLogs(true);
+                  await clearLogs();
+                  setLogCount(0);
+                } catch (err) {
+                  console.error('[PingouNota] Erro ao limpar logs:', err);
+                } finally {
+                  setIsClearingLogs(false);
+                }
+              }}
+            >
+              🗑️ Limpar Logs
+            </button>
+          </div>
         </div>
 
         <div className="settings-card">

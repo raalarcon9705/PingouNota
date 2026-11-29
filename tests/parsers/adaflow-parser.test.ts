@@ -358,5 +358,27 @@ describe('Adaflow Parser', () => {
         extractAsaasPaymentId('Prestação de serviços referente à cobrança nº 932162415'),
       ).toBe('932162415');
     });
+
+    it('extracts Husky payment reference IDs using various Husky patterns', () => {
+      expect(extractAsaasPaymentId('Serviços dev Husky nº 2052275')).toBe('2052275');
+      expect(extractAsaasPaymentId('Consultoria Husky #2052275')).toBe('2052275');
+      expect(extractAsaasPaymentId('Husky id 2052275')).toBe('2052275');
+      expect(extractAsaasPaymentId('Husky transferência 2052275')).toBe('2052275');
+      expect(extractAsaasPaymentId('referente à transferência Husky nº 2052275')).toBe('2052275');
+      expect(extractAsaasPaymentId('transferência Husky 2052275')).toBe('2052275');
+      expect(extractAsaasPaymentId('transferência internacional nº 2052275')).toBe('2052275');
+      expect(extractAsaasPaymentId('referente a transferência internacional 2052275')).toBe('2052275');
+    });
+
+    it('supports extractPaymentReferenceId as an alias providing paymentReferenceId in slideover', () => {
+      const slideoverHtml = `
+        <turbo-frame id="slideover_body">
+          <div data-field="description">Desenvolvimento referente à transferência Husky nº 2052275</div>
+        </turbo-frame>
+      `;
+      const detail = parseAdaflowSlideover(slideoverHtml);
+      expect(detail.paymentReferenceId).toBe('2052275');
+      expect(detail.asaasPaymentId).toBe('2052275');
+    });
   });
 });
