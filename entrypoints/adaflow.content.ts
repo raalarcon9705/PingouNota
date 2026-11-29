@@ -21,8 +21,8 @@ export default defineContentScript({
   async main() {
     installConsoleLoggerInterceptor();
 
-    const runReconciliation = async () => {
-      if (!window.location.pathname.startsWith('/nfses')) {
+    const runReconciliation = async (force = false) => {
+      if (!force && !window.location.pathname.startsWith('/nfses')) {
         return;
       }
 
@@ -124,7 +124,7 @@ export default defineContentScript({
           (msg as { type?: string }).type === 'TRIGGER_ADAFLOW_SYNC'
         ) {
           window.__pingounota_adaflow_last_reconciled = 0;
-          runReconciliation().catch(() => {});
+          runReconciliation(true).catch(() => {});
         }
       });
     } catch {

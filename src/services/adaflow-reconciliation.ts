@@ -5,7 +5,13 @@ import type { TakerProfile } from '../domain/taker';
 import type { ServiceTemplate } from '../domain/template';
 import { saveTaker } from './takers';
 import { saveTemplate } from './templates';
-import { _resetSyncStateForTesting } from './adaflow-sync-state';
+import {
+  ADAFLOW_SYNC_STATE_STORAGE_KEY,
+  type AdaflowSyncState,
+  getAdaflowSyncState,
+  setAdaflowSyncState,
+  _resetSyncStateForTesting,
+} from './adaflow-sync-state';
 import { findBestMatchCandidates } from './adaflow-matching-engine';
 import {
   fetchAdaflowDeclarations,
@@ -31,7 +37,7 @@ export {
   getAdaflowSyncState,
   setAdaflowSyncState,
   _resetSyncStateForTesting,
-} from './adaflow-sync-state';
+};
 
 export const RECONCILIATION_AUDIT_STORAGE_KEY = 'last_reconciliation_audit';
 export const PROPOSED_TAKERS_STORAGE_KEY = 'adaflow_proposed_takers';
@@ -992,5 +998,90 @@ export async function unlinkPaymentFromNfse(params: UnlinkPaymentFromNfseParams)
         await saveLastReconciliationAudit(currentAudit);
       }
     }
+  }
+}
+
+/**
+ * Triggers a direct Adaflow NFSe fetch and reconciliation from the extension context (sidepanel/background),
+ * falling back to TRIGGER_ADAFLOW_SYNC if no invoices are returned directly.
+ */
+export async function syncAdaflowFromExtension(
+  dbInstance: PingouNotaDB = db,
+): Promise<ReconcileAdaflowResult | null> {
+  await setAdaflowSyncState({
+    isSyncing: true,
+    progressMessage: 'Sincronizando notas fiscais emitidas na Adaflow...',
+    updatedAt: new Date().toISOString(),
+  });
+
+  try {
+    const scraped = await fetchAdaflowDeclarations({
+      startUrl: 'https://app.adaflow.com/nfses',
+      onProgress: async ({ currentPage }) => {
+        await setAdaflowSyncState({
+          isSyncing: true,
+          progressMessage: `Escaneando página ${currentPage} de notas na Adaflow...`,
+          currentPage,
+          updatedAt: new Date().toISOString(),
+        });
+      },
+    });
+
+    if (scraped.declarations.length > 0 || scraped.unmatchedNotes.length > 0) {
+      const res = await reconcileAdaflowDeclarations(
+        scraped.declarations,
+        dbInstance,
+        scraped.takers,
+        scraped.templates,
+        scraped.unmatchedNotes,
+      );
+
+      await setAdaflowSyncState({
+        isSyncing: false,
+        updatedAt: new Date().toISOString(),
+      });
+
+      try {
+        await browser.runtime.sendMessage({
+          type: 'ADAFLOW_RECONCILIATION_COMPLETED',
+          matchedCount: res.matchedCount,
+          updatedCount: res.updatedCount,
+          declarationsFound: res.declarationsFound,
+        });
+      } catch {
+        // Ignore if no listeners
+      }
+
+      return res;
+    }
+
+    if (scraped.totalInvoicesFound === 0) {
+      try {
+        await browser.runtime.sendMessage({ type: 'TRIGGER_ADAFLOW_SYNC' });
+      } catch {
+        await setAdaflowSyncState({
+          isSyncing: false,
+          updatedAt: new Date().toISOString(),
+        });
+      }
+      return null;
+    }
+
+    await setAdaflowSyncState({
+      isSyncing: false,
+      updatedAt: new Date().toISOString(),
+    });
+    return null;
+  } catch (err) {
+    console.warn('[PingouNota:Reconciliação] Falha no sync direto Adaflow, acionando fallback:', err);
+    try {
+      await browser.runtime.sendMessage({ type: 'TRIGGER_ADAFLOW_SYNC' });
+    } catch {
+      await setAdaflowSyncState({
+        isSyncing: false,
+        updatedAt: new Date().toISOString(),
+      });
+    }
+    return null;
   }
 }

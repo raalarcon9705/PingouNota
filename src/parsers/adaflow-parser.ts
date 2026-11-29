@@ -161,7 +161,13 @@ export function parseAdaflowInvoiceCard(cardEl: Element): AdaflowParsedInvoice |
     cardEl.querySelector('[data-privacy-money-toggle-target="moneyValue"]') ||
     cardEl.querySelector('span.inline-block');
   const amountText = amountEl?.textContent?.trim() || '';
-  const parsedCents = parseBrlAmountToCents(amountText);
+  let parsedCents = parseBrlAmountToCents(amountText);
+  if (parsedCents === null || parsedCents === 0) {
+    const fallbackAmountMatch = cardEl.textContent?.match(/R\$\s*[\d.]+,\d{2}/);
+    if (fallbackAmountMatch) {
+      parsedCents = parseBrlAmountToCents(fallbackAmountMatch[0]);
+    }
+  }
   const amountCents = parsedCents !== null ? parsedCents : 0;
 
   // Extract status: e.g. "Emitido"

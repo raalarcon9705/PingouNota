@@ -434,7 +434,7 @@ describe('Adaflow Matching Engine', () => {
       expect(resSeedfy.reasons).toContain('name_similarity');
     });
 
-    it('matches Husky BRL amount within 0.5% FX rounding tolerance (+50 points)', () => {
+    it('matches Husky BRL amount within 3% fee / FX rounding tolerance (+55 points)', () => {
       const declSlightlyRounded: AdaflowReconciledDeclaration = {
         asaasPaymentId: '',
         adaflowNfseId: 134004,
@@ -449,16 +449,133 @@ describe('Adaflow Matching Engine', () => {
         recordKey: 'husky_rounded',
         sourcePaymentId: null,
         payerName: 'Modular Teams Co',
-        amountCents: 1002000, // R$ 10.020,00 (0.2% diff <= 0.5%)
+        amountCents: 1002000, // R$ 10.020,00 (0.2% diff <= 3%)
         currency: 'BRL',
         paymentDate: '2026-04-08',
       };
 
       const res = calculateMatchScore(declSlightlyRounded, huskyRounded);
-      // 50 (amount tolerance) + 40 (name match) + 5 (same date) = 95
-      expect(res.score).toBe(95);
+      // 55 (amount tolerance) + 40 (name match) + 5 (same date) = 100
+      expect(res.score).toBe(100);
       expect(res.reasons).toContain('amount_match');
       expect(res.reasons).toContain('name_similarity');
+    });
+
+    it('matches when decl.amountCents is undefined (legacy cached audit) with matching client name (score >= 80)', () => {
+      const declLegacyNoAmount: AdaflowReconciledDeclaration = {
+        asaasPaymentId: '',
+        adaflowNfseId: 135100,
+        nfseNumber: 'Nº 75',
+        takerName: 'Agentic Dream',
+        amountCents: undefined,
+        date: '08/04/2026',
+        description: 'Software development services',
+      };
+      const huskyModular: Payment = {
+        ...basePayment,
+        provider: 'husky',
+        recordKey: 'husky_2052275',
+        sourcePaymentId: null,
+        payerName: 'Modular Teams Co',
+        amountCents: 1663524,
+        currency: 'BRL',
+        paymentDate: '2026-04-07',
+      };
+
+      const res = calculateMatchScore(declLegacyNoAmount, huskyModular);
+      expect(res.score).toBeGreaterThanOrEqual(80);
+      expect(res.reasons).toContain('name_similarity');
+    });
+
+    it('performs 1-to-1 greedy bipartite matching across multiple monthly notes from the same client without false conflicts', () => {
+      const decls: AdaflowReconciledDeclaration[] = [
+        {
+          asaasPaymentId: '',
+          adaflowNfseId: 2001,
+          nfseNumber: 'Nº 60',
+          takerName: "O'donnell Contracting LLC",
+          amountCents: 842119,
+          date: '05/01/2026',
+        },
+        {
+          asaasPaymentId: '',
+          adaflowNfseId: 2002,
+          nfseNumber: 'Nº 65',
+          takerName: "O'donnell Contracting LLC",
+          amountCents: 851000,
+          date: '05/02/2026',
+        },
+        {
+          asaasPaymentId: '',
+          adaflowNfseId: 2003,
+          nfseNumber: 'Nº 70',
+          takerName: 'Agentic Dream',
+          amountCents: 1663524,
+          date: '08/03/2026',
+        },
+        {
+          asaasPaymentId: '',
+          adaflowNfseId: 2004,
+          nfseNumber: 'Nº 75',
+          takerName: 'Seedfy Ecosystem SL',
+          amountCents: 1254310,
+          date: '15/03/2026',
+        },
+      ];
+
+      const payments: Payment[] = [
+        {
+          ...basePayment,
+          provider: 'husky',
+          recordKey: 'husky_windsketch_jan',
+          sourcePaymentId: '1001',
+          payerName: 'Windsketch Inc. Rachel Odonnell',
+          amountCents: 842119,
+          currency: 'BRL',
+          paymentDate: '2026-01-04',
+        },
+        {
+          ...basePayment,
+          provider: 'husky',
+          recordKey: 'husky_windsketch_feb',
+          sourcePaymentId: '1002',
+          payerName: 'Windsketch Inc. Rachel Odonnell',
+          amountCents: 851000,
+          currency: 'BRL',
+          paymentDate: '2026-02-04',
+        },
+        {
+          ...basePayment,
+          provider: 'husky',
+          recordKey: 'husky_modular_mar',
+          sourcePaymentId: '1003',
+          payerName: 'Modular Teams Co',
+          amountCents: 1663524,
+          currency: 'BRL',
+          paymentDate: '2026-03-07',
+        },
+        {
+          ...basePayment,
+          provider: 'husky',
+          recordKey: 'husky_lexdoka_mar',
+          sourcePaymentId: '1004',
+          payerName: 'Lexdoka, S.L.',
+          amountCents: 1254310,
+          currency: 'BRL',
+          paymentDate: '2026-03-14',
+        },
+      ];
+
+      const candidates = findBestMatchCandidates(decls, payments, 70);
+      expect(candidates).toHaveLength(4);
+      expect(candidates[0]?.suggestedPayment?.recordKey).toBe('husky_windsketch_jan');
+      expect(candidates[0]?.hasConflict).toBe(false);
+      expect(candidates[1]?.suggestedPayment?.recordKey).toBe('husky_windsketch_feb');
+      expect(candidates[1]?.hasConflict).toBe(false);
+      expect(candidates[2]?.suggestedPayment?.recordKey).toBe('husky_modular_mar');
+      expect(candidates[2]?.hasConflict).toBe(false);
+      expect(candidates[3]?.suggestedPayment?.recordKey).toBe('husky_lexdoka_mar');
+      expect(candidates[3]?.hasConflict).toBe(false);
     });
   });
 });

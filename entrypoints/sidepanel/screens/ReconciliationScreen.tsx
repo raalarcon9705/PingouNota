@@ -10,12 +10,12 @@ import {
   getLastReconciliationAudit,
   linkPaymentToNfse,
   unlinkPaymentFromNfse,
+  syncAdaflowFromExtension,
   type ReconciliationAuditRecord,
   RECONCILIATION_AUDIT_STORAGE_KEY,
 } from '../../../src/services/adaflow-reconciliation';
 import {
   getAdaflowSyncState,
-  setAdaflowSyncState,
   type AdaflowSyncState,
   ADAFLOW_SYNC_STATE_STORAGE_KEY,
 } from '../../../src/services/adaflow-sync-state';
@@ -271,15 +271,8 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
       if (onSyncAdaflow) {
         await onSyncAdaflow();
       } else {
-        await setAdaflowSyncState({
-          isSyncing: true,
-          updatedAt: new Date().toISOString(),
-        });
-        try {
-          await browser.runtime.sendMessage({ type: 'TRIGGER_ADAFLOW_SYNC' });
-        } catch {
-          // Fallback or ignore
-        }
+        await syncAdaflowFromExtension(targetDb);
+        await loadStorageData();
       }
     } catch (err) {
       console.warn('[PingouNota:ReconciliationScreen] Erro na sincronização Adaflow:', err);

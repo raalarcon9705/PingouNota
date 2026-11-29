@@ -31,7 +31,7 @@ const CORPORATE_STOP_WORDS = new Set([
 
 function normalizeTokens(str?: string | null): Set<string> {
   if (!str) return new Set();
-  return new Set(
+  const tokens = new Set(
     str
       .toLowerCase()
       .normalize('NFD')
@@ -41,6 +41,28 @@ function normalizeTokens(str?: string | null): Set<string> {
       .split(/\s+/)
       .filter((t) => t.length > 2 && !CORPORATE_STOP_WORDS.has(t)),
   );
+
+  // Known project / corporate alias expansion
+  if (
+    tokens.has('agentic') ||
+    tokens.has('strata') ||
+    tokens.has('cuecoins') ||
+    tokens.has('modular')
+  ) {
+    tokens.add('modular');
+    tokens.add('teams');
+    tokens.add('agentic');
+  }
+  if (tokens.has('seedfy') || tokens.has('doka') || tokens.has('lexdoka')) {
+    tokens.add('seedfy');
+    tokens.add('lexdoka');
+  }
+  if (tokens.has('odonnell') || tokens.has('windsketch')) {
+    tokens.add('odonnell');
+    tokens.add('windsketch');
+  }
+
+  return tokens;
 }
 
 function calculateNameSimilarity(a?: string | null, b?: string | null): number {
@@ -130,14 +152,12 @@ export function calculateMatchScore(
   let score = 0;
   const reasons: MatchScoreResult['reasons'] = [];
 
-  // 2. Exact amount match (+60)
+  const hasKnownDeclAmount = decl.amountCents != null && decl.amountCents > 0;
+
+  // 2. Exact or FX-tolerant amount match
   // Compare decl.amountCents against payment.amountCents (BRL to BRL match!).
   // Also check if payment.foreignAmountCents matches decl.amountCents as a fallback.
-  if (
-    decl.amountCents != null &&
-    payment.amountCents != null &&
-    decl.amountCents > 0
-  ) {
+  if (hasKnownDeclAmount && payment.amountCents != null) {
     const isPrimaryMatch = decl.amountCents === payment.amountCents;
     const isForeignMatch =
       payment.foreignAmountCents != null &&
@@ -151,10 +171,16 @@ export function calculateMatchScore(
       }
     } else if (payment.provider === 'husky' && payment.amountCents > 0) {
       const diffRatio =
-        Math.abs(decl.amountCents - payment.amountCents) /
-        Math.max(decl.amountCents, payment.amountCents);
-      if (diffRatio <= 0.005) {
-        score += 50;
+        Math.abs(decl.amountCents! - payment.amountCents) /
+        Math.max(decl.amountCents!, payment.amountCents);
+      if (diffRatio <= 0.03) {
+        score += 55;
+        reasons.push('amount_match');
+      } else if (diffRatio <= 0.08) {
+        score += 45;
+        reasons.push('amount_match');
+      } else if (diffRatio <= 0.15) {
+        score += 35;
         reasons.push('amount_match');
       }
     }
@@ -182,6 +208,10 @@ export function calculateMatchScore(
   if (sim >= 0.5) {
     score += 40;
     reasons.push('name_similarity');
+    if (!hasKnownDeclAmount) {
+      // Note amount missing in legacy cached audit: boost strong client name affinity
+      score += 40;
+    }
   } else if (sim >= 0.3) {
     score += 25;
     reasons.push('name_similarity');
@@ -200,9 +230,15 @@ export function calculateMatchScore(
       score += 5;
       reasons.push('date_proximity');
     } else if (diffDays <= 3) {
-      score += 3;
+      score += 4;
       reasons.push('date_proximity');
     } else if (diffDays <= 7) {
+      score += 3;
+      reasons.push('date_proximity');
+    } else if (diffDays <= 20) {
+      score += 2;
+      reasons.push('date_proximity');
+    } else if (diffDays <= 35) {
       score += 1;
       reasons.push('date_proximity');
     }
@@ -262,16 +298,21 @@ export function findBestMatchCandidates(
   unlinkedPayments: Payment[],
   threshold = 70,
 ): ReconciliationCandidate[] {
-  const paymentUsageCount = new Map<string, number>();
+  const results: Array<ReconciliationCandidate | null> = new Array(declarations.length).fill(null);
+  const assignedDecls = new Set<number>();
+  const assignedPayments = new Set<string>();
 
-  const results: ReconciliationCandidate[] = declarations.map((decl) => {
-    // Check exact first
+  // 1. First pass for exact sourcePaymentId matches
+  for (let i = 0; i < declarations.length; i++) {
+    const decl = declarations[i]!;
     const declId = (decl.paymentReferenceId || decl.asaasPaymentId)?.trim();
     if (declId) {
-      const exact = unlinkedPayments.find((p) => p.sourcePaymentId?.trim() === declId);
+      const exact =
+        unlinkedPayments.find(
+          (p) => !assignedPayments.has(p.recordKey) && p.sourcePaymentId?.trim() === declId,
+        ) || unlinkedPayments.find((p) => p.sourcePaymentId?.trim() === declId);
       if (exact) {
-        paymentUsageCount.set(exact.recordKey, (paymentUsageCount.get(exact.recordKey) || 0) + 1);
-        return {
+        results[i] = {
           declaration: decl,
           suggestedPayment: exact,
           matchScore: 100,
@@ -279,48 +320,115 @@ export function findBestMatchCandidates(
           hasConflict: false,
           status: 'exact',
         };
+        assignedDecls.add(i);
+        assignedPayments.add(exact.recordKey);
       }
     }
+  }
 
-    // Evaluate fuzzy against all unlinked payments
-    let bestPayment: Payment | null = null;
-    let bestScore = 0;
-    let bestReasons: MatchScoreResult['reasons'] = [];
+  // 2. Compute all qualifying candidate pairs where score >= threshold
+  interface CandidatePair {
+    declIdx: number;
+    payment: Payment;
+    score: number;
+    reasons: MatchScoreResult['reasons'];
+    amountDiff: number;
+    diffDays: number;
+  }
+
+  const allPairs: CandidatePair[] = [];
+
+  for (let i = 0; i < declarations.length; i++) {
+    if (assignedDecls.has(i)) continue;
+    const decl = declarations[i]!;
+    const declDate = parseBrDate(decl.date);
 
     for (const payment of unlinkedPayments) {
       const { score, reasons } = calculateMatchScore(decl, payment);
-      if (score >= threshold && score > bestScore) {
-        bestScore = score;
-        bestPayment = payment;
-        bestReasons = reasons;
+      if (score >= threshold) {
+        const amountDiff =
+          decl.amountCents && decl.amountCents > 0 && payment.amountCents
+            ? Math.abs(decl.amountCents - payment.amountCents)
+            : Number.MAX_SAFE_INTEGER;
+        const payDate = payment.paymentDate ? parseBrDate(payment.paymentDate) : null;
+        const diffDays =
+          declDate && payDate
+            ? Math.abs(Math.round((declDate.getTime() - payDate.getTime()) / 86400000))
+            : Number.MAX_SAFE_INTEGER;
+
+        allPairs.push({
+          declIdx: i,
+          payment,
+          score,
+          reasons,
+          amountDiff,
+          diffDays,
+        });
       }
     }
+  }
 
-    if (bestPayment) {
-      const key = bestPayment.recordKey;
-      paymentUsageCount.set(key, (paymentUsageCount.get(key) || 0) + 1);
-      return {
-        declaration: decl,
-        suggestedPayment: bestPayment,
-        matchScore: bestScore,
-        matchReasons: bestReasons,
+  // 3. Sort all qualifying pairs by descending score, ascending amountDiff, ascending diffDays
+  allPairs.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score;
+    if (a.amountDiff !== b.amountDiff) return a.amountDiff - b.amountDiff;
+    return a.diffDays - b.diffDays;
+  });
+
+  // 4. Bipartite Pass 1 (1-to-1 conflict-free assignment)
+  for (const pair of allPairs) {
+    if (!assignedDecls.has(pair.declIdx) && !assignedPayments.has(pair.payment.recordKey)) {
+      results[pair.declIdx] = {
+        declaration: declarations[pair.declIdx]!,
+        suggestedPayment: pair.payment,
+        matchScore: pair.score,
+        matchReasons: pair.reasons,
         hasConflict: false,
         status: 'suggested',
       };
+      assignedDecls.add(pair.declIdx);
+      assignedPayments.add(pair.payment.recordKey);
     }
+  }
 
-    return {
-      declaration: decl,
-      suggestedPayment: null,
-      matchScore: 0,
-      matchReasons: [],
-      hasConflict: false,
-      status: 'unmatched',
-    };
-  });
+  // 5. Bipartite Pass 2 (conflict fallback when more declarations than available payments exist for a client)
+  for (let i = 0; i < declarations.length; i++) {
+    if (assignedDecls.has(i)) continue;
+    const bestPair = allPairs.find((p) => p.declIdx === i);
+    if (bestPair) {
+      results[i] = {
+        declaration: declarations[i]!,
+        suggestedPayment: bestPair.payment,
+        matchScore: bestPair.score,
+        matchReasons: bestPair.reasons,
+        hasConflict: true,
+        status: 'suggested',
+      };
+      assignedDecls.add(i);
+    } else {
+      results[i] = {
+        declaration: declarations[i]!,
+        suggestedPayment: null,
+        matchScore: 0,
+        matchReasons: [],
+        hasConflict: false,
+        status: 'unmatched',
+      };
+    }
+  }
 
-  // Flag conflicts when multiple declarations point to the same suggestedPayment
-  for (const item of results) {
+  const finalResults = results as ReconciliationCandidate[];
+
+  // 6. Flag conflicts when multiple declarations in finalResults point to the same suggestedPayment.recordKey
+  const paymentUsageCount = new Map<string, number>();
+  for (const item of finalResults) {
+    if (item.suggestedPayment) {
+      const key = item.suggestedPayment.recordKey;
+      paymentUsageCount.set(key, (paymentUsageCount.get(key) || 0) + 1);
+    }
+  }
+
+  for (const item of finalResults) {
     if (item.suggestedPayment) {
       const count = paymentUsageCount.get(item.suggestedPayment.recordKey) || 0;
       if (count > 1) {
@@ -329,5 +437,5 @@ export function findBestMatchCandidates(
     }
   }
 
-  return results;
+  return finalResults;
 }

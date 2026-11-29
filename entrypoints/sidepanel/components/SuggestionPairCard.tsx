@@ -67,7 +67,9 @@ export const SuggestionPairCard: React.FC<SuggestionPairCardProps> = ({
     ? `#${suggestedPayment.sourcePaymentId}`
     : `#${suggestedPayment.recordKey}`;
 
-  const declAmount = formatCurrencyPtBr(declaration.amountCents);
+  const declAmount = formatCurrencyPtBr(
+    declaration.amountCents || suggestedPayment.amountCents,
+  );
   const payAmount = formatCurrencyPtBr(suggestedPayment.amountCents);
 
   const declDate = formatDisplayDate(declaration.date);
@@ -134,10 +136,16 @@ export const SuggestionPairCard: React.FC<SuggestionPairCardProps> = ({
           )}
         </div>
 
-        {/* Right Column: Asaas Payment */}
+        {/* Right Column: Asaas / Husky Payment */}
         <div className="suggestion-column suggestion-column-right">
           <header className="suggestion-entity-header">
-            <span className="suggestion-badge badge-asaas">Asaas</span>
+            <span
+              className={`suggestion-badge ${
+                suggestedPayment.provider === 'husky' ? 'badge-husky' : 'badge-asaas'
+              }`}
+            >
+              {suggestedPayment.provider === 'husky' ? 'Husky' : 'Asaas'}
+            </span>
             <span className="suggestion-payment-title">{paymentIdDisplay}</span>
           </header>
           <div className="suggestion-entity-details">

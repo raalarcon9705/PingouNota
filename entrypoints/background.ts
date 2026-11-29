@@ -187,7 +187,13 @@ export default defineBackground(() => {
                   await browser.tabs.sendMessage(tab.id, { type: 'TRIGGER_ADAFLOW_SYNC' });
                   sentCount++;
                 } catch {
-                  // Tab might not have content script ready
+                  // Content script might have been orphaned after extension reload; reload tab
+                  try {
+                    await browser.tabs.reload(tab.id);
+                    sentCount++;
+                  } catch {
+                    // Ignore reload error
+                  }
                 }
               }
             }

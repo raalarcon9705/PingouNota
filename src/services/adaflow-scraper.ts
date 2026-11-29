@@ -124,7 +124,7 @@ export async function fetchAdaflowDeclarations(
     let html: string;
     try {
       const response = await fetchFn(currentUrl, {
-        credentials: 'same-origin',
+        credentials: isHttp ? 'include' : 'same-origin',
       });
       if (!response.ok) {
         console.warn(
@@ -207,7 +207,7 @@ export async function fetchAdaflowDeclarations(
 
         const detailResponse = await fetchFn(detailUrl, {
           headers: { 'Turbo-Frame': 'slideover_body' },
-          credentials: 'same-origin',
+          credentials: isHttp ? 'include' : 'same-origin',
         });
 
         if (!detailResponse.ok) {

@@ -5,7 +5,7 @@ import type {
   ReconciliationAuditRecord,
 } from '../../../src/services/adaflow-reconciliation';
 import type { AdaflowReconciledDeclaration } from '../../../src/services/adaflow-scraper';
-import { findBestMatchCandidate } from '../../../src/services/adaflow-matching-engine';
+import { findBestMatchCandidates } from '../../../src/services/adaflow-matching-engine';
 import { formatCurrency } from './PaymentRow';
 
 export interface ReconciliationCardProps {
@@ -114,24 +114,27 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
   const unmatchedCount = audit?.unmatchedCount ?? unmatchedNotes.length;
   const hasManualAction = unmatchedCount > 0 || unmatchedNotes.length > 0;
 
-  // Compute best match suggestion (score >= 80) for each unmatched note using findBestMatchCandidate
+  // Compute best match suggestion (score >= 80) for each unmatched note using 1-to-1 bipartite findBestMatchCandidates
   const suggestionsMap = useMemo(() => {
     const map = new Map<number, { candidate: Payment; score: number }>();
-    for (const note of unmatchedNotes) {
-      const decl: AdaflowReconciledDeclaration = {
-        asaasPaymentId: note.asaasPaymentId || '',
-        paymentReferenceId: note.paymentReferenceId || note.asaasPaymentId || '',
-        adaflowNfseId: note.adaflowNfseId,
-        nfseNumber: note.nfseNumber,
-        date: note.date,
-        amountCents: note.amountCents,
-        description: note.description,
-        takerName: note.takerName,
-      };
+    const decls: AdaflowReconciledDeclaration[] = unmatchedNotes.map((note) => ({
+      asaasPaymentId: note.asaasPaymentId || '',
+      paymentReferenceId: note.paymentReferenceId || note.asaasPaymentId || '',
+      adaflowNfseId: note.adaflowNfseId,
+      nfseNumber: note.nfseNumber,
+      date: note.date,
+      amountCents: note.amountCents,
+      description: note.description,
+      takerName: note.takerName,
+    }));
 
-      const match = findBestMatchCandidate(decl, unlinkedPayments, 80);
-      if (match) {
-        map.set(note.adaflowNfseId, { candidate: match.candidate, score: match.score });
+    const candidates = findBestMatchCandidates(decls, unlinkedPayments, 80);
+    for (const c of candidates) {
+      if (c.suggestedPayment && c.matchScore >= 80) {
+        map.set(c.declaration.adaflowNfseId, {
+          candidate: c.suggestedPayment,
+          score: c.matchScore,
+        });
       }
     }
     return map;

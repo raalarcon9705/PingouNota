@@ -7,13 +7,14 @@ export default defineConfig({
     name: 'PingouNota',
     version: '0.1.0',
     description: 'Acompanhe pagamentos e organize suas declarações de serviço.',
-    permissions: ['sidePanel', 'storage', 'alarms'],
+    permissions: ['sidePanel', 'storage', 'alarms', 'tabs'],
     host_permissions: [
       'https://app.adaflow.com/*',
       'https://www.asaas.com/*',
       'https://app.asaas.com/*',
       'https://app.husky.io/*',
       'https://husky.io/*',
+      'http://127.0.0.1/*',
     ],
     action: {
       default_title: 'Abrir PingouNota',

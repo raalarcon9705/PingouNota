@@ -151,4 +151,66 @@ describe('Reconciliation Interactive Cards', () => {
     fireEvent.click(linkBtn);
     expect(onManualLink).toHaveBeenCalledWith(candidatePayment);
   });
+
+  it('renders SuggestionPairCard with Husky badge and falls back to suggestedPayment.amountCents when declaration.amountCents is undefined', () => {
+    render(
+      <SuggestionPairCard
+        declaration={{
+          adaflowNfseId: 301,
+          nfseNumber: 'Nº 75',
+          takerName: 'Agentic Dream',
+          amountCents: undefined,
+          date: '08/04/2026',
+        }}
+        suggestedPayment={{
+          provider: 'husky',
+          recordKey: 'husky_2052275',
+          sourcePaymentId: '2052275',
+          payerName: 'Modular Teams Co',
+          amountCents: 1663524,
+          currency: 'BRL',
+          paymentDate: '2026-04-08',
+        }}
+        matchScore={84}
+        hasConflict={false}
+        onApprove={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Husky')).toBeInTheDocument();
+    expect(screen.getByText('Husky')).toHaveClass('badge-husky');
+    const amounts = screen.getAllByText('R$ 16.635,24');
+    expect(amounts).toHaveLength(2);
+    expect(screen.queryByText('R$ 0,00')).not.toBeInTheDocument();
+  });
+
+  it('hides R$ 0,00 in UnmatchedNoteCard when declaration.amountCents is undefined or 0', () => {
+    const { rerender } = render(
+      <UnmatchedNoteCard
+        declaration={{
+          adaflowNfseId: 401,
+          nfseNumber: 'Nº 80',
+          takerName: 'Seedfy Ecosystem SL',
+          amountCents: undefined,
+        }}
+        unlinkedPayments={[]}
+      />,
+    );
+
+    expect(screen.queryByText('R$ 0,00')).not.toBeInTheDocument();
+
+    rerender(
+      <UnmatchedNoteCard
+        declaration={{
+          adaflowNfseId: 401,
+          nfseNumber: 'Nº 80',
+          takerName: 'Seedfy Ecosystem SL',
+          amountCents: 0,
+        }}
+        unlinkedPayments={[]}
+      />,
+    );
+
+    expect(screen.queryByText('R$ 0,00')).not.toBeInTheDocument();
+  });
 });

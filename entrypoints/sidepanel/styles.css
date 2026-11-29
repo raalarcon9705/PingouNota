@@ -2659,6 +2659,10 @@ h3 {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .suggestion-pair-body {
@@ -2706,6 +2710,11 @@ h3 {
 .badge-asaas {
   background: var(--color-warning-bg);
   color: var(--system-orange);
+}
+
+.badge-husky {
+  background: var(--color-info-bg);
+  color: var(--system-indigo, #5e5ce6);
 }
 
 .suggestion-nfse-title,
@@ -2882,12 +2891,23 @@ h3 {
 
 .unmatched-link-controls {
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
   gap: var(--space-2);
-  align-items: center;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 
 .unmatched-payment-select {
-  flex: 1;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   padding: 6px 10px;
   border-radius: 8px;
   border: 1px solid var(--color-separator);
@@ -2900,6 +2920,11 @@ h3 {
 .unmatched-payment-select:focus {
   outline: 2px solid var(--color-focus);
   outline-offset: -1px;
+}
+
+.unmatched-link-btn {
+  width: 100%;
+  box-sizing: border-box;
 }
 
 /* ==========================================================================
@@ -3053,12 +3078,18 @@ h3 {
   border-radius: 10px;
   gap: 2px;
   user-select: none;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden;
 }
 
 .segmented-btn {
   flex: 1;
-  padding: 6px 10px;
-  font-size: 0.8rem;
+  min-width: 0;
+  padding: 6px 6px;
+  font-size: 0.76rem;
   font-weight: 500;
   color: var(--color-text-secondary);
   background: transparent;
@@ -3067,6 +3098,8 @@ h3 {
   cursor: pointer;
   transition: all 0.16s ease;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   text-align: center;
   font-family: inherit;
 }

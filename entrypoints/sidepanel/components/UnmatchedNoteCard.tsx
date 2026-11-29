@@ -62,9 +62,11 @@ export function UnmatchedNoteCard<T extends UnmatchedPaymentCandidate = Payment>
           <span className="unmatched-status-pill">Pendente</span>
           <span className="unmatched-nfse-title">{nfseDisplayNumber}</span>
         </div>
-        <div className="unmatched-header-right">
-          <span className="unmatched-amount">{declAmount}</span>
-        </div>
+        {declaration.amountCents != null && declaration.amountCents > 0 && (
+          <div className="unmatched-header-right">
+            <span className="unmatched-amount">{declAmount}</span>
+          </div>
+        )}
       </header>
 
       {/* Details */}
@@ -112,7 +114,7 @@ export function UnmatchedNoteCard<T extends UnmatchedPaymentCandidate = Payment>
       {onManualLink && (
         <div className="unmatched-action-section unmatched-link-section">
           <label htmlFor={selectId} className="unmatched-select-label">
-            Vincular a cobrança Asaas
+            Vincular a cobrança / transferência (Asaas / Husky)
           </label>
           <div className="unmatched-link-controls">
             <select
@@ -129,11 +131,18 @@ export function UnmatchedNoteCard<T extends UnmatchedPaymentCandidate = Payment>
                   : 'Selecione uma cobrança...'}
               </option>
               {unlinkedPayments.map((p) => {
+                const providerTag =
+                  p.provider === 'husky'
+                    ? '[Husky] '
+                    : p.provider === 'asaas'
+                      ? '[Asaas] '
+                      : '';
                 const labelId = p.sourcePaymentId ? `#${p.sourcePaymentId}` : p.recordKey;
                 const payer = p.payerName ? ` - ${p.payerName}` : '';
                 const amount = p.amountCents != null ? ` (${formatCurrencyPtBr(p.amountCents)})` : '';
                 return (
                   <option key={p.recordKey} value={p.recordKey}>
+                    {providerTag}
                     {labelId}
                     {payer}
                     {amount}
