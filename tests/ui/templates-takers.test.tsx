@@ -501,4 +501,70 @@ describe('TakersScreen & TakerForm UI', () => {
     const remaining = await getProposedTakers();
     expect(remaining).toHaveLength(0);
   });
+
+  it('allows saving foreign companies (e.g., Avanto LLC, Windsketch Inc, Seedfy Ecosystem SL, Ciberos OÜ) without CPF/CNPJ in TakerForm and auto-normalizes proposed foreign takers', async () => {
+    await saveProposedTakers([
+      {
+        id: 'prop_foreign_avanto',
+        serviceTakerId: '21116',
+        name: 'Avanto LLC',
+        document: null,
+        address: {
+          line1: 'Importado Adaflow',
+          number: null,
+          neighborhood: null,
+          city: 'São Paulo',
+          state: 'SP',
+          postalCode: '01000-000',
+          country: 'Brasil',
+        },
+        discoveredFromNfse: 'Nº 75',
+        suggestedAt: new Date().toISOString(),
+      },
+      {
+        id: 'prop_br_embedded',
+        serviceTakerId: '20165',
+        name: 'LUCAS HENRIQUE SILVA SANTOS 47061780886',
+        document: null,
+        phone: '4706178088',
+        suggestedAt: new Date().toISOString(),
+      },
+    ]);
+
+    const proposals = await getProposedTakers();
+    const avantoProp = proposals.find((p) => p.id === 'prop_foreign_avanto');
+    expect(avantoProp?.address?.country).toBe('Exterior');
+    expect(avantoProp?.address?.state).toBe('EX');
+
+    const lucasProp = proposals.find((p) => p.id === 'prop_br_embedded');
+    expect(lucasProp?.document).toBe('47061780886');
+    expect(lucasProp?.phone).toBeNull();
+
+    render(<TakersScreen dbInstance={testDb} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Avanto LLC')).toBeInTheDocument();
+    });
+
+    // Click "Revisar e Aprovar" on Avanto LLC
+    fireEvent.click(screen.getByTestId('btn-review-proposal-prop_foreign_avanto'));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/Nome \/ Razão Social/i)).toHaveValue('Avanto LLC');
+      expect(screen.getByLabelText(/País/i)).toHaveValue('Exterior');
+    });
+
+    // Save without CPF/CNPJ
+    fireEvent.click(screen.getByRole('button', { name: /Salvar Tomador/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Tomador de serviço salvo com sucesso!')).toBeInTheDocument();
+    });
+
+    const saved = await testDb.takers.get('21116');
+    expect(saved).toBeDefined();
+    expect(saved?.name).toBe('Avanto LLC');
+    expect(saved?.document).toBeNull();
+    expect(saved?.address.country).toBe('Exterior');
+  });
 });

@@ -2,7 +2,12 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { z } from 'zod';
 import type { Payment } from '../../../src/domain/payment';
 import type { ServiceTemplate } from '../../../src/domain/template';
-import { isValidBrazilianDocument, type TakerProfile } from '../../../src/domain/taker';
+import {
+  isValidBrazilianDocument,
+  isBrazilianCountry,
+  isForeignTakerName,
+  type TakerProfile,
+} from '../../../src/domain/taker';
 import type { NfseOperation } from '../../../src/domain/nfse-operation';
 import { listTemplates, renderTemplateDescription } from '../../../src/services/templates';
 import { listTakers } from '../../../src/services/takers';
@@ -32,7 +37,9 @@ export function validateReviewRow(
   if (!taker) {
     errors.push('Selecione um tomador de serviço.');
   } else {
-    const isBrazil = !taker.address?.country || taker.address.country.toUpperCase() === 'BR';
+    const isBrazil =
+      isBrazilianCountry(taker.address?.country) &&
+      !isForeignTakerName(taker.name, taker.document, taker.address?.country);
     if (isBrazil) {
       if (!taker.document || !isValidBrazilianDocument(taker.document)) {
         errors.push('Tomador brasileiro sem CPF/CNPJ válido.');

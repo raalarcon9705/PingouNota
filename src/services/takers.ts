@@ -1,4 +1,11 @@
-import { type TakerProfile, takerProfileSchema, type AdaflowServiceTaker } from '../domain/taker';
+import {
+  type TakerProfile,
+  takerProfileSchema,
+  type AdaflowServiceTaker,
+  isForeignTakerName,
+  isBrazilianCountry,
+  isValidBrazilianDocument,
+} from '../domain/taker';
 import { db, type PingouNotaDB } from '../storage/database';
 
 /**
@@ -59,8 +66,25 @@ export async function deleteTaker(
 export function takerProfileToAdaflowTaker(
   profile: TakerProfile,
 ): AdaflowServiceTaker {
+  const isForeign = isForeignTakerName(
+    profile.name,
+    profile.document,
+    profile.address?.country,
+  );
+
+  const document =
+    isForeign && (!profile.document || !isValidBrazilianDocument(profile.document))
+      ? undefined
+      : profile.document || undefined;
+
+  const country = isForeign
+    ? isBrazilianCountry(profile.address.country)
+      ? 'EX'
+      : profile.address.country
+    : profile.address.country;
+
   return {
-    document: profile.document || undefined,
+    document,
     external_id: profile.externalId || undefined,
     name: profile.name,
     email: profile.email || undefined,
@@ -70,9 +94,9 @@ export function takerProfileToAdaflowTaker(
       number: profile.address.number || undefined,
       neighborhood: profile.address.neighborhood || undefined,
       city: profile.address.city,
-      state: profile.address.state,
-      postal_code: profile.address.postalCode,
-      country: profile.address.country,
+      state: profile.address.state || (isForeign ? 'EX' : 'SP'),
+      postal_code: profile.address.postalCode || (isForeign ? '00000-000' : '01000-000'),
+      country,
     },
   };
 }

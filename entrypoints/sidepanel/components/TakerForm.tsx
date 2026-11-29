@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   type TakerProfile,
   takerProfileSchema,
+  isBrazilianCountry,
+  isForeignTakerName,
 } from '../../../src/domain/taker';
 
 export interface TakerFormProps {
@@ -35,17 +37,7 @@ export function formatCep(value: string): string {
   return digits.replace(/^(\d{5})(\d)/, '$1-$2').slice(0, 9);
 }
 
-export function isBrazilianCountry(
-  countryStr: string | null | undefined,
-): boolean {
-  if (!countryStr) return true;
-  const normalized = countryStr.trim().toLowerCase();
-  return (
-    normalized === 'brasil' ||
-    normalized === 'brazil' ||
-    normalized === 'br'
-  );
-}
+export { isBrazilianCountry };
 
 export const TakerForm: React.FC<TakerFormProps> = ({
   initialTaker,
@@ -53,19 +45,43 @@ export const TakerForm: React.FC<TakerFormProps> = ({
   onCancel,
   isLoading = false,
 }) => {
+  const initialIsForeign = isForeignTakerName(
+    initialTaker?.name,
+    initialTaker?.document,
+    initialTaker?.address?.country,
+  );
+  const initialHasPlaceholderBrazil =
+    initialTaker?.address?.line1 === 'Importado Adaflow' &&
+    isBrazilianCountry(initialTaker?.address?.country);
+
   const [formData, setFormData] = useState({
     name: initialTaker?.name || '',
     document: initialTaker?.document || '',
     externalId: initialTaker?.externalId || '',
     email: initialTaker?.email || '',
     phone: initialTaker?.phone || '',
-    line1: initialTaker?.address?.line1 || '',
+    line1:
+      initialIsForeign && initialHasPlaceholderBrazil
+        ? 'Exterior'
+        : initialTaker?.address?.line1 || '',
     number: initialTaker?.address?.number || '',
     neighborhood: initialTaker?.address?.neighborhood || '',
-    city: initialTaker?.address?.city || '',
-    state: initialTaker?.address?.state || '',
-    postalCode: initialTaker?.address?.postalCode || '',
-    country: initialTaker?.address?.country || 'Brasil',
+    city:
+      initialIsForeign && initialHasPlaceholderBrazil
+        ? 'Exterior'
+        : initialTaker?.address?.city || '',
+    state:
+      initialIsForeign && initialHasPlaceholderBrazil
+        ? 'EX'
+        : initialTaker?.address?.state || '',
+    postalCode:
+      initialIsForeign && initialHasPlaceholderBrazil
+        ? '00000-000'
+        : initialTaker?.address?.postalCode || '',
+    country:
+      initialIsForeign && initialHasPlaceholderBrazil
+        ? 'Exterior'
+        : initialTaker?.address?.country || 'Brasil',
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -109,6 +125,16 @@ export const TakerForm: React.FC<TakerFormProps> = ({
 
     const takerId = initialTaker?.id || crypto.randomUUID();
 
+    const isForeignCompany =
+      !isBrazilianCountry(formData.country) ||
+      (!formData.document.trim() &&
+        isForeignTakerName(formData.name, null, formData.country));
+
+    const resolvedCountry =
+      isForeignCompany && isBrazilianCountry(formData.country)
+        ? 'Exterior'
+        : formData.country.trim() || 'BR';
+
     const candidate: TakerProfile = {
       id: takerId,
       name: formData.name.trim(),
@@ -125,14 +151,14 @@ export const TakerForm: React.FC<TakerFormProps> = ({
         city: formData.city.trim(),
         state: formData.state.trim().toUpperCase(),
         postalCode: formData.postalCode.trim(),
-        country: formData.country.trim() || 'BR',
+        country: resolvedCountry,
       },
       createdAt: initialTaker?.createdAt,
       updatedAt: initialTaker?.updatedAt,
     };
 
     const parseResult = takerProfileSchema.safeParse(candidate);
-    const isBrazilian = isBrazilianCountry(formData.country);
+    const isBrazilian = !isForeignCompany && isBrazilianCountry(resolvedCountry);
     const fieldErrors: Record<string, string> = {};
 
     if (isBrazilian && !formData.document.trim()) {
@@ -166,7 +192,12 @@ export const TakerForm: React.FC<TakerFormProps> = ({
     }
   };
 
-  const isBrazilian = isBrazilianCountry(formData.country);
+  const isBrazilian =
+    isBrazilianCountry(formData.country) &&
+    !(
+      !formData.document.trim() &&
+      isForeignTakerName(formData.name, null, formData.country)
+    );
 
   return (
     <form

@@ -1,4 +1,5 @@
 import { parseBrlAmountToCents } from './asaas-parser';
+import { extractEmbeddedBrazilianDocument } from '../domain/taker';
 
 export interface AdaflowParsedInvoice {
   adaflowNfseId: number;
@@ -467,6 +468,12 @@ export function parseAdaflowSlideover(
       takerDoc = docMatch[0];
     }
   }
+  if (!takerDoc && takerName) {
+    const embeddedDoc = extractEmbeddedBrazilianDocument(takerName);
+    if (embeddedDoc) {
+      takerDoc = embeddedDoc;
+    }
+  }
 
   const emailEl = takerScope.querySelector(
     '[data-field="taker_email"], .taker-email, a[href^="mailto:"]',
@@ -489,7 +496,7 @@ export function parseAdaflowSlideover(
     phoneEl?.textContent?.trim();
   if (!takerPhone) {
     const phoneMatch = takerScope.textContent?.match(
-      /(?:\+?55\s*)?(?:\(?\d{2}\)?\s*)(?:9\d{4}[-\s]?\d{4}|\d{4}[-\s]?\d{4})/,
+      /(?<!\d)(?:\+?55\s*)?(?:\(?\d{2}\)?\s*)(?:9\d{4}[-\s]?\d{4}|\d{4}[-\s]?\d{4})(?!\d)/,
     );
     if (phoneMatch) {
       takerPhone = phoneMatch[0].trim();

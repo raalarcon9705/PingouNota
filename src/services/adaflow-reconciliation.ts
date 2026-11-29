@@ -1,7 +1,12 @@
 import { browser } from 'wxt/browser';
 import { db, type PingouNotaDB } from '../storage/database';
 import type { PaymentProvider, ReconciliationMethod } from '../domain/payment';
-import type { TakerProfile } from '../domain/taker';
+import {
+  type TakerProfile,
+  isForeignTakerName,
+  isBrazilianCountry,
+  extractEmbeddedBrazilianDocument,
+} from '../domain/taker';
 import type { ServiceTemplate } from '../domain/template';
 import { saveTaker } from './takers';
 import { saveTemplate } from './templates';
@@ -172,6 +177,64 @@ export function _resetProposedForTesting(): void {
   memoryProposedTemplatesForTesting = [];
 }
 
+function normalizeProposedTaker(proposal: ProposedTaker): ProposedTaker {
+  let doc = proposal.document || null;
+  let phone = proposal.phone || null;
+
+  if (!doc && proposal.name) {
+    const embeddedDoc = extractEmbeddedBrazilianDocument(proposal.name);
+    if (embeddedDoc) {
+      doc = embeddedDoc;
+      if (phone) {
+        const cleanPhone = phone.replace(/\D/g, '');
+        if (cleanPhone && embeddedDoc.startsWith(cleanPhone)) {
+          phone = null;
+        }
+      }
+    }
+  }
+
+  const isForeign = isForeignTakerName(
+    proposal.name,
+    doc,
+    proposal.address?.country,
+  );
+
+  let address = proposal.address;
+  const isDefaultImportPlaceholder =
+    !address ||
+    (address.line1 === 'Importado Adaflow' && isBrazilianCountry(address.country));
+
+  if (isDefaultImportPlaceholder) {
+    address = isForeign
+      ? {
+          line1: 'Exterior',
+          number: null,
+          neighborhood: null,
+          city: 'Exterior',
+          state: 'EX',
+          postalCode: '00000-000',
+          country: 'Exterior',
+        }
+      : {
+          line1: 'Importado Adaflow',
+          number: null,
+          neighborhood: null,
+          city: 'São Paulo',
+          state: 'SP',
+          postalCode: '01000-000',
+          country: 'Brasil',
+        };
+  }
+
+  return {
+    ...proposal,
+    document: doc,
+    phone,
+    address,
+  };
+}
+
 /**
  * Recupera os tomadores sugeridos (propostas aguardando aprovação) do storage.
  */
@@ -180,36 +243,39 @@ export async function getProposedTakers(): Promise<ProposedTaker[]> {
     if (typeof browser !== 'undefined' && browser?.storage?.local?.get) {
       const res = await browser.storage.local.get(PROPOSED_TAKERS_STORAGE_KEY);
       if (res?.[PROPOSED_TAKERS_STORAGE_KEY]) {
-        return res[PROPOSED_TAKERS_STORAGE_KEY] as ProposedTaker[];
+        const list = res[PROPOSED_TAKERS_STORAGE_KEY] as ProposedTaker[];
+        return list.map(normalizeProposedTaker);
       }
       return [];
     }
     if (typeof chrome !== 'undefined' && chrome?.storage?.local?.get) {
       return new Promise<ProposedTaker[]>((resolve) => {
         chrome.storage.local.get([PROPOSED_TAKERS_STORAGE_KEY], (res: Record<string, unknown>) => {
-          resolve((res?.[PROPOSED_TAKERS_STORAGE_KEY] as ProposedTaker[]) || []);
+          const list = (res?.[PROPOSED_TAKERS_STORAGE_KEY] as ProposedTaker[]) || [];
+          resolve(list.map(normalizeProposedTaker));
         });
       });
     }
   } catch (err) {
     console.warn('[PingouNota:Reconciliação] Falha ao recuperar tomadores propostos:', err);
   }
-  return [...memoryProposedTakersForTesting];
+  return memoryProposedTakersForTesting.map(normalizeProposedTaker);
 }
 
 /**
  * Salva a lista de tomadores sugeridos no storage.
  */
 export async function saveProposedTakers(proposals: ProposedTaker[]): Promise<void> {
-  memoryProposedTakersForTesting = [...proposals];
+  const normalized = proposals.map(normalizeProposedTaker);
+  memoryProposedTakersForTesting = [...normalized];
   try {
     if (typeof browser !== 'undefined' && browser?.storage?.local?.set) {
-      await browser.storage.local.set({ [PROPOSED_TAKERS_STORAGE_KEY]: proposals });
+      await browser.storage.local.set({ [PROPOSED_TAKERS_STORAGE_KEY]: normalized });
       return;
     }
     if (typeof chrome !== 'undefined' && chrome?.storage?.local?.set) {
       await new Promise<void>((resolve, reject) => {
-        chrome.storage.local.set({ [PROPOSED_TAKERS_STORAGE_KEY]: proposals }, () => {
+        chrome.storage.local.set({ [PROPOSED_TAKERS_STORAGE_KEY]: normalized }, () => {
           if (chrome.runtime?.lastError) {
             reject(new Error(chrome.runtime.lastError.message));
           } else {
@@ -413,22 +479,44 @@ export async function importAdaflowTakers(
           importedCount++;
         }
       } else {
+        const embeddedDoc = !t.document ? extractEmbeddedBrazilianDocument(name) : null;
+        const resolvedDoc = t.document || embeddedDoc || null;
+        let resolvedPhone = t.phone || null;
+        if (embeddedDoc && resolvedPhone) {
+          const cleanPhone = resolvedPhone.replace(/\D/g, '');
+          if (cleanPhone && embeddedDoc.startsWith(cleanPhone)) {
+            resolvedPhone = null;
+          }
+        }
+        const isForeign = isForeignTakerName(name, resolvedDoc, t.address?.country);
         const newTaker: TakerProfile = {
           id,
           name,
-          document: t.document || null,
+          document: resolvedDoc,
           externalId: t.serviceTakerId || null,
           email: t.email || null,
-          phone: t.phone || null,
-          address: t.address || {
-            line1: 'Importado Adaflow',
-            number: null,
-            neighborhood: null,
-            city: 'São Paulo',
-            state: 'SP',
-            postalCode: '01000-000',
-            country: 'Brasil',
-          },
+          phone: resolvedPhone,
+          address:
+            t.address ||
+            (isForeign
+              ? {
+                  line1: 'Exterior',
+                  number: null,
+                  neighborhood: null,
+                  city: 'Exterior',
+                  state: 'EX',
+                  postalCode: '00000-000',
+                  country: 'Exterior',
+                }
+              : {
+                  line1: 'Importado Adaflow',
+                  number: null,
+                  neighborhood: null,
+                  city: 'São Paulo',
+                  state: 'SP',
+                  postalCode: '01000-000',
+                  country: 'Brasil',
+                }),
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),
         };
@@ -498,25 +586,19 @@ export async function reconcileAdaflowDeclarations(
           .replace(/^_+|_+$/g, '') || String(Date.now());
       const proposalId = extId || `prop_taker_${slug}`;
 
-      newProposals.push({
-        id: proposalId,
-        serviceTakerId: extId || undefined,
-        name: t.name.trim(),
-        document: t.document || null,
-        email: t.email || null,
-        phone: t.phone || null,
-        address: t.address || {
-          line1: 'Importado Adaflow',
-          number: null,
-          neighborhood: null,
-          city: 'São Paulo',
-          state: 'SP',
-          postalCode: '01000-000',
-          country: 'Brasil',
-        },
-        discoveredFromNfse: t.discoveredFromNfse,
-        suggestedAt: new Date().toISOString(),
-      });
+      newProposals.push(
+        normalizeProposedTaker({
+          id: proposalId,
+          serviceTakerId: extId || undefined,
+          name: t.name.trim(),
+          document: t.document || null,
+          email: t.email || null,
+          phone: t.phone || null,
+          address: t.address,
+          discoveredFromNfse: t.discoveredFromNfse,
+          suggestedAt: new Date().toISOString(),
+        }),
+      );
     }
 
     if (newProposals.length > 0) {

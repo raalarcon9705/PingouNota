@@ -196,6 +196,64 @@ describe('IssueReviewScreen & Draft Isolation', () => {
     expect(screen.getByTestId('summary-total-brl')).toHaveTextContent('R$ 3.500,00');
   });
 
+  it('validates foreign company takers (e.g., Windsketch Inc, Ciberos OÜ) without requiring CPF/CNPJ and omits document from Adaflow payload', async () => {
+    const foreignTaker: TakerProfile = {
+      id: 'taker-foreign',
+      name: 'Windsketch Inc',
+      document: null,
+      externalId: '24899',
+      email: 'billing@windsketch.com',
+      address: {
+        line1: 'Importado Adaflow',
+        number: null,
+        neighborhood: null,
+        city: 'São Paulo',
+        state: 'SP',
+        postalCode: '01000-000',
+        country: 'Brasil', // Even if legacy country was Brasil, foreign company name is detected
+      },
+    };
+    await testDb.takers.put(foreignTaker);
+
+    const onConfirmedMock = vi.fn();
+    render(
+      <IssueReviewScreen
+        payments={[payment1]}
+        onCancel={vi.fn()}
+        onConfirmed={onConfirmedMock}
+        dbInstance={testDb}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('issue-review-screen')).toBeInTheDocument();
+    });
+
+    const takerSelect = screen.getByLabelText('Tomador');
+    fireEvent.change(takerSelect, { target: { value: 'taker-foreign' } });
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('warning-badge')).not.toBeInTheDocument();
+      expect(screen.getByTestId('summary-count')).toHaveTextContent('1 de 1 válidas');
+    });
+
+    const confirmBtn = screen.getByRole('button', {
+      name: /Confirmar e Enviar para Fila/,
+    });
+    fireEvent.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(onConfirmedMock).toHaveBeenCalledTimes(1);
+    });
+
+    const operations = await testDb.nfseOperations.toArray();
+    expect(operations).toHaveLength(1);
+    const payload = JSON.parse(operations[0]!.payloadJson || '{}');
+    expect(payload.service_taker.name).toBe('Windsketch Inc');
+    expect(payload.service_taker.document).toBeUndefined();
+    expect(payload.service_taker.address.country).toBe('EX');
+  });
+
   it('persists distinct operations and updates declarationState to emissao_solicitada on confirmation', async () => {
     const onConfirmedMock = vi.fn();
 

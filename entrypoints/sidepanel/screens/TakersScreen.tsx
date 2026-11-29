@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { TakerProfile } from '../../../src/domain/taker';
+import {
+  type TakerProfile,
+  isForeignTakerName,
+  isBrazilianCountry,
+  extractEmbeddedBrazilianDocument,
+} from '../../../src/domain/taker';
 import {
   deleteTaker,
   listTakers,
@@ -68,22 +73,56 @@ export const TakersScreen: React.FC<TakersScreenProps> = ({
 
   const handleReviewProposal = (proposal: ProposedTaker) => {
     setReviewingProposalId(proposal.id);
+    const embeddedDoc = !proposal.document
+      ? extractEmbeddedBrazilianDocument(proposal.name)
+      : null;
+    const doc = proposal.document || embeddedDoc || null;
+    let phone = proposal.phone || null;
+    if (embeddedDoc && phone) {
+      const cleanPhone = phone.replace(/\D/g, '');
+      if (cleanPhone && embeddedDoc.startsWith(cleanPhone)) {
+        phone = null;
+      }
+    }
+
+    const isForeign = isForeignTakerName(
+      proposal.name,
+      doc,
+      proposal.address?.country,
+    );
+    const isPlaceholderBrazil =
+      !proposal.address ||
+      (proposal.address.line1 === 'Importado Adaflow' &&
+        isBrazilianCountry(proposal.address.country));
+
+    const defaultAddress = isForeign
+      ? {
+          line1: 'Exterior',
+          number: null,
+          neighborhood: null,
+          city: 'Exterior',
+          state: 'EX',
+          postalCode: '00000-000',
+          country: 'Exterior',
+        }
+      : {
+          line1: 'Importado Adaflow',
+          number: null,
+          neighborhood: null,
+          city: 'São Paulo',
+          state: 'SP',
+          postalCode: '01000-000',
+          country: 'Brasil',
+        };
+
     setEditingTaker({
       id: proposal.serviceTakerId || proposal.id,
       name: proposal.name,
-      document: proposal.document || null,
+      document: doc,
       externalId: proposal.serviceTakerId || null,
       email: proposal.email || null,
-      phone: proposal.phone || null,
-      address: proposal.address || {
-        line1: 'Importado Adaflow',
-        number: null,
-        neighborhood: null,
-        city: 'São Paulo',
-        state: 'SP',
-        postalCode: '01000-000',
-        country: 'Brasil',
-      },
+      phone,
+      address: isPlaceholderBrazil ? defaultAddress : proposal.address!,
     });
     setFeedbackMessage(null);
   };

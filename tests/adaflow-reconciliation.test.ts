@@ -913,7 +913,8 @@ describe('Adaflow Reconciliation Service', () => {
       expect(t1).toBeDefined();
       expect(t1?.name).toBe('Avanto LLC');
       expect(t1?.externalId).toBe('21116');
-      expect(t1?.address.city).toBe('São Paulo');
+      expect(t1?.address.city).toBe('Exterior');
+      expect(t1?.address.country).toBe('Exterior');
 
       const allTakers = await testDb.takers.toArray();
       expect(allTakers).toHaveLength(2);

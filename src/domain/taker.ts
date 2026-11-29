@@ -91,6 +91,58 @@ export function isValidBrazilianDocument(value: string): boolean {
   return isValidCpf(value) || isValidCnpj(value);
 }
 
+export function isBrazilianCountry(countryStr?: string | null): boolean {
+  if (!countryStr) return true;
+  const normalized = countryStr.trim().toLowerCase();
+  return normalized === 'brasil' || normalized === 'brazil' || normalized === 'br';
+}
+
+export function extractEmbeddedBrazilianDocument(text?: string | null): string | null {
+  if (!text) return null;
+  const formattedMatches = text.match(
+    /(?:\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b|\b\d{3}\.\d{3}\.\d{3}-\d{2}\b)/g,
+  );
+  if (formattedMatches) {
+    for (const m of formattedMatches) {
+      if (isValidBrazilianDocument(m)) return m;
+    }
+  }
+  const rawDigitMatches = text.match(/(?:^|\D)(\d{11}|\d{14})(?=\D|$)/g);
+  if (rawDigitMatches) {
+    for (const m of rawDigitMatches) {
+      const digits = m.replace(/\D/g, '');
+      if (isValidBrazilianDocument(digits)) return digits;
+    }
+  }
+  return null;
+}
+
+export function isForeignTakerName(
+  name?: string | null,
+  document?: string | null,
+  country?: string | null,
+): boolean {
+  if (country && !isBrazilianCountry(country)) return true;
+  if (document && isValidBrazilianDocument(document)) return false;
+  if (!name) return false;
+  if (extractEmbeddedBrazilianDocument(name)) return false;
+
+  const trimmed = name.trim();
+  if (/\b(LTDA|EIRELI|MEI|EPP|S\/A|S\.A\.|SOCIEDADE)\b/i.test(trimmed)) {
+    return false;
+  }
+
+  if (
+    /\b(LLC|INC\.?|CORP\.?|CO\.|COMPANY|LTD\.?|S\.?L\.?|OÜ|OU|GMBH|PLC|LP|LLP|DEVOP|DREAM|WINDSKETCH|SEEDFY|LEXDOKA|AVANTO|MODULAR\s+TEAMS|CIBEROS)\b/i.test(
+      trimmed,
+    )
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
 export const takerAddressSchema = z.object({
   line1: z.string().min(1, 'Logradouro é obrigatório'),
   number: z.string().nullable().default(null),
@@ -101,58 +153,82 @@ export const takerAddressSchema = z.object({
   country: z.string().default('BR'),
 });
 
-export const takerProfileSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1, 'Nome do tomador é obrigatório'),
-  document: z
-    .string()
-    .nullable()
-    .refine((val) => val === null || val === '' || isValidBrazilianDocument(val), {
-      message: 'Documento deve ser um CPF ou CNPJ válido',
-    })
-    .default(null),
-  externalId: z.string().nullable().default(null),
-  email: z
-    .string()
-    .nullable()
-    .refine((val) => val === null || val === '' || z.string().email().safeParse(val).success, {
-      message: 'E-mail inválido',
-    })
-    .default(null),
-  phone: z.string().nullable().optional().default(null),
-  address: takerAddressSchema,
-  createdAt: z.string().optional(),
-  updatedAt: z.string().optional(),
-});
+export const takerProfileSchema = z
+  .object({
+    id: z.string().min(1),
+    name: z.string().min(1, 'Nome do tomador é obrigatório'),
+    document: z.string().nullable().default(null),
+    externalId: z.string().nullable().default(null),
+    email: z
+      .string()
+      .nullable()
+      .refine((val) => val === null || val === '' || z.string().email().safeParse(val).success, {
+        message: 'E-mail inválido',
+      })
+      .default(null),
+    phone: z.string().nullable().optional().default(null),
+    address: takerAddressSchema,
+    createdAt: z.string().optional(),
+    updatedAt: z.string().optional(),
+  })
+  .superRefine((data, ctx) => {
+    const val = data.document;
+    if (val !== null && val !== '') {
+      const isDomestic =
+        isBrazilianCountry(data.address?.country) &&
+        !isForeignTakerName(data.name, val, data.address?.country);
+      if (isDomestic && !isValidBrazilianDocument(val)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['document'],
+          message: 'Documento deve ser um CPF ou CNPJ válido',
+        });
+      }
+    }
+  });
 
 export const adaflowAddressSchema = z.object({
   line1: z.string().min(1, 'Logradouro é obrigatório'),
   number: z.string().optional(),
   neighborhood: z.string().optional(),
   city: z.string().min(1, 'Cidade é obrigatória'),
-  state: z.string().min(2, 'Estado é obrigatório'),
-  postal_code: z.string().min(1, 'CEP é obrigatório'),
+  state: z.string().min(2, 'Estado é obrigatório').default('EX'),
+  postal_code: z.string().min(1, 'CEP é obrigatório').default('00000-000'),
   country: z.string().optional(),
 });
 
-export const adaflowServiceTakerSchema = z.object({
-  document: z
-    .string()
-    .optional()
-    .refine((val) => val === undefined || val === '' || isValidBrazilianDocument(val), {
-      message: 'Documento deve ser um CPF ou CNPJ válido',
-    }),
-  external_id: z.string().optional(),
-  name: z.string().optional(),
-  email: z
-    .string()
-    .optional()
-    .refine((val) => val === undefined || val === '' || z.string().email().safeParse(val).success, {
-      message: 'E-mail inválido',
-    }),
-  phone: z.string().nullable().optional(),
-  address: adaflowAddressSchema.optional(),
-});
+export const adaflowServiceTakerSchema = z
+  .object({
+    document: z.string().optional(),
+    external_id: z.string().optional(),
+    name: z.string().optional(),
+    email: z
+      .string()
+      .optional()
+      .refine(
+        (val) => val === undefined || val === '' || z.string().email().safeParse(val).success,
+        {
+          message: 'E-mail inválido',
+        },
+      ),
+    phone: z.string().nullable().optional(),
+    address: adaflowAddressSchema.optional(),
+  })
+  .superRefine((data, ctx) => {
+    const val = data.document;
+    if (val !== undefined && val !== '') {
+      const isDomestic =
+        isBrazilianCountry(data.address?.country) &&
+        !isForeignTakerName(data.name, val, data.address?.country);
+      if (isDomestic && !isValidBrazilianDocument(val)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['document'],
+          message: 'Documento deve ser um CPF ou CNPJ válido',
+        });
+      }
+    }
+  });
 
 export const brazilianServiceTakerSchema = z.object({
   name: z.string().min(1, 'Nome do tomador é obrigatório para tomador brasileiro'),
