@@ -72,6 +72,7 @@ export interface ReconciliationAuditRecord {
     nfseNumber?: string;
     adaflowNfseId: number;
     date?: string;
+    amountCents?: number;
     description?: string;
     status: 'updated' | 'already_declared' | 'not_found';
     requiresManualAction?: boolean;
@@ -449,6 +450,7 @@ export async function reconcileAdaflowDeclarations(
     nfseNumber?: string;
     takerName?: string;
     date?: string;
+    amountCents?: number;
     asaasPaymentId?: string | null;
     description?: string;
     requiresManualAction?: boolean;
@@ -621,6 +623,7 @@ export async function reconcileAdaflowDeclarations(
             nfseNumber: decl.nfseNumber,
             adaflowNfseId: decl.adaflowNfseId,
             date: decl.date,
+            amountCents: decl.amountCents,
             description: decl.description,
             status: 'updated',
             requiresManualAction: false,
@@ -639,6 +642,7 @@ export async function reconcileAdaflowDeclarations(
             nfseNumber: decl.nfseNumber,
             adaflowNfseId: decl.adaflowNfseId,
             date: decl.date,
+            amountCents: decl.amountCents,
             description: decl.description,
             status: 'already_declared',
             requiresManualAction: false,
@@ -657,6 +661,7 @@ export async function reconcileAdaflowDeclarations(
           nfseNumber: decl.nfseNumber,
           adaflowNfseId: decl.adaflowNfseId,
           date: decl.date,
+          amountCents: decl.amountCents,
           description: decl.description,
           status: 'not_found',
           requiresManualAction: true,
@@ -679,6 +684,7 @@ export async function reconcileAdaflowDeclarations(
           nfseNumber: note.nfseNumber,
           adaflowNfseId: note.adaflowNfseId,
           date: note.date,
+          amountCents: note.amountCents,
           description: note.description,
           status: 'not_found',
           requiresManualAction: true,

@@ -58,6 +58,7 @@ export type FetchAdaflowDeclarationsResult = AdaflowReconciledDeclaration[] & {
     nfseNumber?: string;
     takerName?: string;
     date?: string;
+    amountCents?: number;
     asaasPaymentId?: string | null;
     description?: string;
     requiresManualAction: boolean;
@@ -99,6 +100,7 @@ export async function fetchAdaflowDeclarations(
     nfseNumber?: string;
     takerName?: string;
     date?: string;
+    amountCents?: number;
     asaasPaymentId?: string | null;
     description?: string;
     requiresManualAction: boolean;
@@ -207,6 +209,8 @@ export async function fetchAdaflowDeclarations(
             adaflowNfseId: invoice.adaflowNfseId,
             nfseNumber: invoice.nfseNumber || undefined,
             takerName: invoice.takerName || undefined,
+            date: invoice.date || undefined,
+            amountCents: invoice.amountCents,
             asaasPaymentId: null,
             description: undefined,
             requiresManualAction: true,
@@ -271,6 +275,7 @@ export async function fetchAdaflowDeclarations(
           nfseNumber: invoice.nfseNumber || undefined,
           takerName: takerName || invoice.takerName || undefined,
           date: invoice.date || undefined,
+          amountCents: invoice.amountCents,
           asaasPaymentId: refId,
           description: slideoverDetail.description,
           requiresManualAction: !hasRefId,

@@ -1,9 +1,11 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { Payment } from '../../../src/domain/payment';
 import type {
   AdaflowSyncState,
   ReconciliationAuditRecord,
 } from '../../../src/services/adaflow-reconciliation';
+import type { AdaflowReconciledDeclaration } from '../../../src/services/adaflow-scraper';
+import { findBestMatchCandidate } from '../../../src/services/adaflow-matching-engine';
 import { formatCurrency } from './PaymentRow';
 
 export interface ReconciliationCardProps {
@@ -78,6 +80,7 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
   const [providerFilter, setProviderFilter] = useState<'all' | 'asaas' | 'husky'>('all');
   const [searchingId, setSearchingId] = useState<string | null>(null);
   const [linkingNoteId, setLinkingNoteId] = useState<number | null>(null);
+  const [isBatchLinking, setIsBatchLinking] = useState<boolean>(false);
   const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -90,16 +93,73 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
 
   const isSyncing = Boolean(syncState?.isSyncing);
 
-  if (!isSyncing && !audit) {
-    return null;
-  }
-
-  const unmatchedNotes = audit?.details.filter(
-    (d) => d.requiresManualAction || d.status === 'not_found',
-  ) ?? [];
+  const unmatchedNotes = useMemo(() => {
+    return (
+      audit?.details.filter((d) => d.requiresManualAction || d.status === 'not_found') ?? []
+    );
+  }, [audit?.details]);
 
   const unmatchedCount = audit?.unmatchedCount ?? unmatchedNotes.length;
   const hasManualAction = unmatchedCount > 0 || unmatchedNotes.length > 0;
+
+  // Compute best match suggestion (score >= 80) for each unmatched note using findBestMatchCandidate
+  const suggestionsMap = useMemo(() => {
+    const map = new Map<number, { candidate: Payment; score: number }>();
+    for (const note of unmatchedNotes) {
+      const decl: AdaflowReconciledDeclaration = {
+        asaasPaymentId: note.asaasPaymentId || '',
+        paymentReferenceId: note.paymentReferenceId || note.asaasPaymentId || '',
+        adaflowNfseId: note.adaflowNfseId,
+        nfseNumber: note.nfseNumber,
+        date: note.date,
+        amountCents: note.amountCents,
+        description: note.description,
+        takerName: note.takerName,
+      };
+
+      const match = findBestMatchCandidate(decl, unlinkedPayments, 80);
+      if (match) {
+        map.set(note.adaflowNfseId, { candidate: match.candidate, score: match.score });
+      }
+    }
+    return map;
+  }, [unmatchedNotes, unlinkedPayments]);
+
+  // Compute unambiguous suggestions with score >= 80 for batch linking
+  const unambiguousBatchSuggestions = useMemo(() => {
+    const paymentToNotes = new Map<
+      string,
+      Array<{
+        note: NonNullable<ReconciliationAuditRecord['details']>[number];
+        payment: Payment;
+      }>
+    >();
+
+    for (const note of unmatchedNotes) {
+      const suggestion = suggestionsMap.get(note.adaflowNfseId);
+      if (suggestion && suggestion.score >= 80) {
+        const list = paymentToNotes.get(suggestion.candidate.recordKey) || [];
+        list.push({ note, payment: suggestion.candidate });
+        paymentToNotes.set(suggestion.candidate.recordKey, list);
+      }
+    }
+
+    const unambiguous: Array<{
+      note: NonNullable<ReconciliationAuditRecord['details']>[number];
+      payment: Payment;
+    }> = [];
+
+    for (const [, list] of paymentToNotes.entries()) {
+      if (list.length === 1 && list[0]) {
+        unambiguous.push(list[0]);
+      }
+    }
+    return unambiguous;
+  }, [unmatchedNotes, suggestionsMap]);
+
+  if (!isSyncing && !audit) {
+    return null;
+  }
 
   const handleSearch = async (asaasId: string) => {
     if (!onSearchAsaasPayment) return;
@@ -113,9 +173,13 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
     }
   };
 
-  const handleLink = async (note: NonNullable<ReconciliationAuditRecord['details']>[number]) => {
+  const handleLink = async (
+    note: NonNullable<ReconciliationAuditRecord['details']>[number],
+    paymentKey?: string,
+  ) => {
     if (!onLinkPaymentToNote) return;
-    const selectedKey = selectedPayments[note.adaflowNfseId];
+    const suggestedKey = suggestionsMap.get(note.adaflowNfseId)?.candidate.recordKey;
+    const selectedKey = paymentKey ?? selectedPayments[note.adaflowNfseId] ?? suggestedKey;
     if (!selectedKey) return;
     const payment = unlinkedPayments?.find(
       (p) => p.recordKey === selectedKey || p.sourcePaymentId === selectedKey,
@@ -133,6 +197,45 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
       console.error('[PingouNota:ReconciliationCard] Erro ao vincular pagamento:', err);
     } finally {
       setLinkingNoteId(null);
+    }
+  };
+
+  const handleQuickLink = async (
+    note: NonNullable<ReconciliationAuditRecord['details']>[number],
+    payment: Payment,
+  ) => {
+    if (!onLinkPaymentToNote) return;
+    setLinkingNoteId(note.adaflowNfseId);
+    try {
+      await onLinkPaymentToNote(note.adaflowNfseId, note.nfseNumber, payment);
+      setSelectedPayments((prev) => {
+        const next = { ...prev };
+        delete next[note.adaflowNfseId];
+        return next;
+      });
+    } catch (err) {
+      console.error('[PingouNota:ReconciliationCard] Erro ao vincular pagamento:', err);
+    } finally {
+      setLinkingNoteId(null);
+    }
+  };
+
+  const handleBatchLink = async () => {
+    if (!onLinkPaymentToNote || unambiguousBatchSuggestions.length === 0) return;
+    setIsBatchLinking(true);
+    try {
+      for (const item of unambiguousBatchSuggestions) {
+        await onLinkPaymentToNote(item.note.adaflowNfseId, item.note.nfseNumber, item.payment);
+        setSelectedPayments((prev) => {
+          const next = { ...prev };
+          delete next[item.note.adaflowNfseId];
+          return next;
+        });
+      }
+    } catch (err) {
+      console.error('[PingouNota:ReconciliationCard] Erro ao vincular sugestões em lote:', err);
+    } finally {
+      setIsBatchLinking(false);
     }
   };
 
@@ -283,6 +386,22 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                   role="region"
                   aria-label="Lista de notas que requerem atenção manual"
                 >
+                  {onLinkPaymentToNote && unambiguousBatchSuggestions.length >= 2 && (
+                    <div className="audit-batch-actions-bar" data-testid="audit-batch-actions-bar">
+                      <button
+                        type="button"
+                        className="btn btn-primary btn-sm btn-batch-link"
+                        onClick={handleBatchLink}
+                        disabled={isBatchLinking || linkingNoteId !== null}
+                        data-testid="batch-link-suggestions-btn"
+                      >
+                        {isBatchLinking
+                          ? 'Vinculando sugestões...'
+                          : `⚡ Vincular todas as sugestões (${unambiguousBatchSuggestions.length} notas)`}
+                      </button>
+                    </div>
+                  )}
+
                   {unmatchedNotes.map((note, idx) => {
                     const itemKey = `${note.adaflowNfseId}-${note.asaasPaymentId || idx}`;
                     const isCopied = copiedKey === itemKey;
@@ -293,6 +412,23 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                       if (providerFilter === 'all') return true;
                       return p.provider === providerFilter;
                     });
+
+                    const suggestion = suggestionsMap.get(note.adaflowNfseId);
+                    const suggested = suggestion?.candidate;
+                    const isSuggestedInFiltered =
+                      suggested &&
+                      filteredUnlinkedPayments.some((p) => p.recordKey === suggested.recordKey);
+
+                    const selectedPaymentValue =
+                      selectedPayments[note.adaflowNfseId] !== undefined
+                        ? selectedPayments[note.adaflowNfseId]
+                        : isSuggestedInFiltered
+                          ? suggested.recordKey
+                          : '';
+
+                    const providerLabel = suggested?.provider === 'husky' ? 'Husky' : 'Asaas';
+                    const suggestedPayerLabel =
+                      suggested?.payerName || suggested?.sourcePaymentId || suggested?.recordKey;
 
                     return (
                       <article
@@ -353,8 +489,8 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                                 data-testid={`search-asaas-btn-${note.adaflowNfseId}`}
                               >
                                 {searchingId === note.asaasPaymentId
-                                  ? 'Buscando...'
-                                  : `Buscar #${note.asaasPaymentId}`}
+                                   ? 'Buscando...'
+                                   : `Buscar #${note.asaasPaymentId}`}
                               </button>
                             )}
                           {note.asaasPaymentId && onManualMarkPayment && (
@@ -367,6 +503,25 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                             </button>
                           )}
                         </footer>
+
+                        {onLinkPaymentToNote && suggested && (
+                          <div
+                            className="audit-quick-link-box"
+                            data-testid={`quick-link-box-${note.adaflowNfseId}`}
+                          >
+                            <button
+                              type="button"
+                              className="btn btn-secondary btn-sm btn-quick-link"
+                              onClick={() => handleQuickLink(note, suggested)}
+                              disabled={linkingNoteId === note.adaflowNfseId || isBatchLinking}
+                              data-testid={`quick-link-btn-${note.adaflowNfseId}`}
+                            >
+                              {linkingNoteId === note.adaflowNfseId
+                                ? 'Vinculando...'
+                                : `⚡ Vincular a ${suggestedPayerLabel} (${formatCurrency(suggested.amountCents, suggested.currency)} - ${providerLabel})`}
+                            </button>
+                          </div>
+                        )}
 
                         {onLinkPaymentToNote && (
                           <div className="audit-unmatched-link-row">
@@ -388,7 +543,7 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                             <select
                               id={`link-select-${note.adaflowNfseId}`}
                               className="audit-select-payment"
-                              value={selectedPayments[note.adaflowNfseId] || ''}
+                              value={selectedPaymentValue}
                               onChange={(e) =>
                                 setSelectedPayments((prev) => ({
                                   ...prev,
@@ -397,6 +552,7 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                               }
                               disabled={
                                 linkingNoteId === note.adaflowNfseId ||
+                                isBatchLinking ||
                                 !filteredUnlinkedPayments.length
                               }
                               aria-label={`Vincular nota ${note.nfseNumber || note.adaflowNfseId} a pagamento`}
@@ -429,10 +585,11 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                             <button
                               type="button"
                               className="btn btn-primary btn-sm btn-link-payment"
-                              onClick={() => handleLink(note)}
+                              onClick={() => handleLink(note, selectedPaymentValue)}
                               disabled={
-                                !selectedPayments[note.adaflowNfseId] ||
-                                linkingNoteId === note.adaflowNfseId
+                                !selectedPaymentValue ||
+                                linkingNoteId === note.adaflowNfseId ||
+                                isBatchLinking
                               }
                               data-testid={`link-btn-${note.adaflowNfseId}`}
                             >

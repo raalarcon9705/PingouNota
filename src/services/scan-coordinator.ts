@@ -145,6 +145,8 @@ export async function createPaymentFromObservation(
     payerName: observed.payerName,
     amountCents: observed.amountCents,
     currency: observed.currency,
+    foreignAmountCents: observed.foreignAmountCents,
+    foreignCurrency: observed.foreignCurrency,
     paymentDate: observed.paymentDate,
     sourceStatus: observed.sourceStatus,
     paymentState: observed.paymentState,

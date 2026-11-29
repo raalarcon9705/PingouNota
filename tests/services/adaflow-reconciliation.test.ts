@@ -108,15 +108,43 @@ describe('Adaflow Reconciliation Service - Parity with Husky and Asaas', () => {
     expect(huskyDetail).toBeDefined();
     expect(huskyDetail?.status).toBe('updated');
     expect(huskyDetail?.provider).toBe('husky');
+    expect(huskyDetail?.amountCents).toBe(330000);
 
     const asaasDetail = result.audit?.details.find((d) => d.paymentReferenceId === '932162415');
     expect(asaasDetail).toBeDefined();
     expect(asaasDetail?.status).toBe('updated');
     expect(asaasDetail?.provider).toBe('asaas');
+    expect(asaasDetail?.amountCents).toBe(50000);
 
     const unmatchedDetail = result.audit?.details.find((d) => d.paymentReferenceId === '999999999');
     expect(unmatchedDetail).toBeDefined();
     expect(unmatchedDetail?.status).toBe('not_found');
     expect(unmatchedDetail?.requiresManualAction).toBe(true);
+    expect(unmatchedDetail?.amountCents).toBe(10000);
+  });
+
+  it('preserves amountCents in audit details for unmatched notes', async () => {
+    const unmatchedNotes = [
+      {
+        adaflowNfseId: 2001,
+        nfseNumber: '201',
+        takerName: 'Tomador Sem Match',
+        amountCents: 85000,
+        date: '20/10/2026',
+        description: 'Nota sem referencia de pagamento',
+        requiresManualAction: true,
+        reason: 'Pagamento não encontrado na base local de pagamentos.',
+      },
+    ];
+
+    const result = await reconcileAdaflowDeclarations([], testDb, undefined, undefined, unmatchedNotes);
+
+    expect(result.declarationsFound).toBe(1);
+    expect(result.audit?.unmatchedCount).toBe(1);
+    const noteDetail = result.audit?.details.find((d) => d.adaflowNfseId === 2001);
+    expect(noteDetail).toBeDefined();
+    expect(noteDetail?.status).toBe('not_found');
+    expect(noteDetail?.requiresManualAction).toBe(true);
+    expect(noteDetail?.amountCents).toBe(85000);
   });
 });

@@ -192,14 +192,14 @@ export function parseHuskyPayments(document: Document): ParseResult {
       }
     }
 
-    const foreignElem = card.querySelector('.send-money-currency__foreign');
     const localElem = card.querySelector('.send-money-currency__local');
+    const foreignElem = card.querySelector('.send-money-currency__foreign');
     const fallbackAmountElem = card.querySelector(
       '.send-money-currency, [data-field="amount"] .transfer-amount, .transfer-amount, [data-field="amount"]',
     );
     const amountRaw =
-      foreignElem?.textContent?.trim() ||
       localElem?.textContent?.trim() ||
+      foreignElem?.textContent?.trim() ||
       fallbackAmountElem?.textContent?.trim();
     const { amountCents, currency } = parseHuskyCurrencyAndAmount(amountRaw);
     if (amountCents === null) {
@@ -208,6 +208,14 @@ export function parseHuskyPayments(document: Document): ParseResult {
         message: `Valor ausente ou inválido no card ${index + 1}`,
         rowIndex: index,
       });
+    }
+
+    let foreignAmountCents: number | null | undefined;
+    let foreignCurrency: string | null | undefined;
+    if (foreignElem?.textContent?.trim()) {
+      const parsedForeign = parseHuskyCurrencyAndAmount(foreignElem.textContent.trim());
+      foreignAmountCents = parsedForeign.amountCents;
+      foreignCurrency = parsedForeign.currency;
     }
 
     const statusElem = card.querySelector(
@@ -230,6 +238,7 @@ export function parseHuskyPayments(document: Document): ParseResult {
       payerName,
       amountCents,
       currency,
+      ...(foreignAmountCents !== undefined && { foreignAmountCents, foreignCurrency }),
       paymentDate,
       sourceStatus,
       paymentState,

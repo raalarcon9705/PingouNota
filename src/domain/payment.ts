@@ -23,6 +23,8 @@ export interface Payment {
   payerDocument?: string | null;
   amountCents: number | null;
   currency: string | null;
+  foreignAmountCents?: number | null;
+  foreignCurrency?: string | null;
   paymentDate: string | null;
   sourceStatus: string;
   paymentState: PaymentState;
@@ -73,6 +75,8 @@ export const paymentSchema = z.object({
   payerDocument: z.string().nullable().optional(),
   amountCents: z.number().int().nullable(),
   currency: z.string().nullable(),
+  foreignAmountCents: z.number().int().nullable().optional(),
+  foreignCurrency: z.string().nullable().optional(),
   paymentDate: z.string().nullable(),
   sourceStatus: z.string(),
   paymentState: paymentStateSchema,

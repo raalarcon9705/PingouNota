@@ -2536,6 +2536,54 @@ h3 {
   border-radius: var(--radius-badge);
 }
 
+.audit-batch-actions-bar {
+  display: flex;
+  margin-bottom: var(--space-3);
+  padding-bottom: var(--space-2);
+  border-bottom: 1px solid var(--color-separator);
+}
+
+.btn-batch-link {
+  width: 100%;
+  font-weight: 600;
+  background-color: var(--color-primary);
+  color: #fff;
+  border-radius: var(--radius-button);
+  padding: 6px 14px;
+  cursor: pointer;
+}
+
+.btn-batch-link:hover:not(:disabled) {
+  opacity: 0.92;
+}
+
+.audit-quick-link-box {
+  margin-top: var(--space-2);
+}
+
+.btn-quick-link {
+  width: 100%;
+  text-align: left;
+  font-size: 0.78rem;
+  font-weight: 500;
+  background-color: rgba(0, 122, 255, 0.08);
+  color: var(--color-primary);
+  border: 1px solid rgba(0, 122, 255, 0.25);
+  border-radius: var(--radius-button);
+  padding: 6px 10px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn-quick-link:hover:not(:disabled) {
+  background-color: rgba(0, 122, 255, 0.16);
+}
+
+.btn-quick-link:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .audit-unmatched-link-row {
   display: flex;
   align-items: center;

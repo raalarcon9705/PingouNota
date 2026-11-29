@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   calculateMatchScore,
+  findBestMatchCandidate,
   findBestMatchCandidates,
   type ReconciliationCandidate,
 } from '../../src/services/adaflow-matching-engine';
@@ -235,5 +236,119 @@ describe('Adaflow Matching Engine', () => {
     };
     const result = calculateMatchScore(declEpp, paymentLtda);
     expect(result.reasons).toContain('name_similarity');
+  });
+
+  it('matches BRL amount and taker name with high score (100 points)', () => {
+    const declBrl: AdaflowReconciledDeclaration = {
+      ...baseDecl,
+      asaasPaymentId: '',
+      takerName: 'Modular Teams Co',
+      amountCents: 1663524,
+      date: '08/04/2026',
+    };
+    const huskyPaymentBrl: Payment = {
+      ...basePayment,
+      provider: 'husky',
+      recordKey: 'husky_2052275',
+      sourcePaymentId: '',
+      payerName: 'Modular Teams Co',
+      amountCents: 1663524,
+      currency: 'BRL',
+      foreignAmountCents: 330000,
+      foreignCurrency: 'USD',
+      paymentDate: '2026-04-08',
+    };
+    const result = calculateMatchScore(declBrl, huskyPaymentBrl);
+    expect(result.score).toBe(100);
+    expect(result.reasons).toContain('amount_match');
+    expect(result.reasons).toContain('name_similarity');
+  });
+
+  it('matches decl against foreignAmountCents fallback when decl has foreign amount', () => {
+    const declUsd: AdaflowReconciledDeclaration = {
+      ...baseDecl,
+      asaasPaymentId: '',
+      takerName: 'Modular Teams Co',
+      amountCents: 330000,
+      date: '08/04/2026',
+    };
+    const huskyPayment: Payment = {
+      ...basePayment,
+      provider: 'husky',
+      recordKey: 'husky_2052275',
+      sourcePaymentId: '',
+      payerName: 'Modular Teams Co',
+      amountCents: 1663524,
+      currency: 'BRL',
+      foreignAmountCents: 330000,
+      foreignCurrency: 'USD',
+      paymentDate: '2026-04-08',
+    };
+    const result = calculateMatchScore(declUsd, huskyPayment);
+    expect(result.score).toBe(100);
+    expect(result.reasons).toContain('amount_match');
+    expect(result.reasons).toContain('name_similarity');
+  });
+
+  it('awards +25 points for partial name similarity (>= 0.3 and < 0.5)', () => {
+    // 3 tokens in A, 3 tokens in B, 1 common token: sim = 2*1 / (3+3) = 0.333
+    const declPartial: AdaflowReconciledDeclaration = {
+      ...baseDecl,
+      asaasPaymentId: '',
+      takerName: 'Alpha Beta Gamma',
+      amountCents: 9999, // no amount match
+    };
+    const paymentPartial: Payment = {
+      ...basePayment,
+      sourcePaymentId: '',
+      payerName: 'Alpha Delta Epsilon',
+      amountCents: 8888,
+      paymentDate: null,
+    };
+    const result = calculateMatchScore(declPartial, paymentPartial);
+    expect(result.score).toBe(25);
+    expect(result.reasons).toEqual(['name_similarity']);
+  });
+
+  describe('findBestMatchCandidate', () => {
+    it('returns exact match candidate when paymentReferenceId matches sourcePaymentId', () => {
+      const decl: AdaflowReconciledDeclaration = {
+        ...baseDecl,
+        asaasPaymentId: '932162415',
+        paymentReferenceId: '932162415',
+      };
+      const match = findBestMatchCandidate(decl, [basePayment], 80);
+      expect(match).not.toBeNull();
+      expect(match?.candidate.recordKey).toBe(basePayment.recordKey);
+      expect(match?.score).toBe(100);
+      expect(match?.reasons).toContain('id_match');
+    });
+
+    it('returns null when candidate score is below threshold', () => {
+      const declLowScore: AdaflowReconciledDeclaration = {
+        ...baseDecl,
+        asaasPaymentId: '',
+        paymentReferenceId: '',
+        takerName: 'Empresa Alpha',
+        amountCents: 999999, // different amount
+      };
+      // only name match -> score is 40 < 80
+      const match = findBestMatchCandidate(declLowScore, [basePayment], 80);
+      expect(match).toBeNull();
+    });
+
+    it('returns candidate when score meets or exceeds threshold 80', () => {
+      const declHighScore: AdaflowReconciledDeclaration = {
+        ...baseDecl,
+        asaasPaymentId: '',
+        paymentReferenceId: '',
+        takerName: 'SERGIVANDO ALAIR MARTINS',
+        amountCents: 790, // exact amount (+60) + exact name (+40) = 100
+      };
+      const match = findBestMatchCandidate(declHighScore, [basePayment], 80);
+      expect(match).not.toBeNull();
+      expect(match?.candidate.recordKey).toBe(basePayment.recordKey);
+      expect(match?.score).toBe(100);
+    });
   });
 });

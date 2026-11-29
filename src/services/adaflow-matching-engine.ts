@@ -101,12 +101,16 @@ export function calculateMatchScore(
   const reasons: MatchScoreResult['reasons'] = [];
 
   // 2. Exact amount match (+60)
-  if (
+  // Compare decl.amountCents against payment.amountCents (BRL to BRL match!).
+  // Also check if payment.foreignAmountCents matches decl.amountCents as a fallback.
+  const hasAmountMatch =
     typeof decl.amountCents === 'number' &&
-    typeof payment.amountCents === 'number' &&
-    decl.amountCents === payment.amountCents &&
-    decl.amountCents > 0
-  ) {
+    decl.amountCents > 0 &&
+    ((typeof payment.amountCents === 'number' && decl.amountCents === payment.amountCents) ||
+      (typeof payment.foreignAmountCents === 'number' &&
+        decl.amountCents === payment.foreignAmountCents));
+
+  if (hasAmountMatch) {
     score += 60;
     reasons.push('amount_match');
   }
@@ -119,7 +123,7 @@ export function calculateMatchScore(
     reasons.push('document_match');
   }
 
-  // 4. Name similarity (+40 if sim >= 0.5, +25 if sim >= 0.3)
+  // 4. Name similarity (+40 if sim >= 0.8 or >= 0.5, +25 if sim >= 0.3)
   const takerName = decl.takerName?.trim();
   const payerName = payment.payerName?.trim();
   const hasBothNames = Boolean(takerName && payerName);
@@ -159,6 +163,48 @@ export function calculateMatchScore(
     isExactMatch: false,
     reasons,
   };
+}
+
+export function findBestMatchCandidate(
+  declaration: AdaflowReconciledDeclaration,
+  unlinkedPayments: Payment[],
+  threshold = 80,
+): { candidate: Payment; score: number; reasons: MatchScoreResult['reasons'] } | null {
+  // Check exact first
+  const declId = (declaration.paymentReferenceId || declaration.asaasPaymentId)?.trim();
+  if (declId) {
+    const exact = unlinkedPayments.find((p) => p.sourcePaymentId?.trim() === declId);
+    if (exact) {
+      return {
+        candidate: exact,
+        score: 100,
+        reasons: ['id_match'],
+      };
+    }
+  }
+
+  let bestPayment: Payment | null = null;
+  let bestScore = 0;
+  let bestReasons: MatchScoreResult['reasons'] = [];
+
+  for (const payment of unlinkedPayments) {
+    const { score, reasons } = calculateMatchScore(declaration, payment);
+    if (score >= threshold && score > bestScore) {
+      bestScore = score;
+      bestPayment = payment;
+      bestReasons = reasons;
+    }
+  }
+
+  if (bestPayment && bestScore >= threshold) {
+    return {
+      candidate: bestPayment,
+      score: bestScore,
+      reasons: bestReasons,
+    };
+  }
+
+  return null;
 }
 
 export function findBestMatchCandidates(

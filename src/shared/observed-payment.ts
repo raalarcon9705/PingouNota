@@ -7,6 +7,8 @@ export interface ObservedPayment {
   payerName: string | null;
   amountCents: number | null;
   currency: string | null;
+  foreignAmountCents?: number | null;
+  foreignCurrency?: string | null;
   paymentDate: string | null;
   sourceStatus: string;
   paymentState: PaymentState;

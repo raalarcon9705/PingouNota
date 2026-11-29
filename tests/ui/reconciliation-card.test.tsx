@@ -375,7 +375,7 @@ describe('ReconciliationCard (Apple HIG)', () => {
       {
         provider: 'asaas',
         recordKey: 'pay_rec_1',
-        sourcePaymentId: '89155748',
+        sourcePaymentId: 'pay_diff_999',
         identityConfidence: 'high',
         ambiguousIdentity: false,
         identityFingerprint: null,
@@ -522,5 +522,361 @@ describe('ReconciliationCard (Apple HIG)', () => {
 
     expect(select).not.toHaveTextContent('[Asaas]');
     expect(select).toHaveTextContent('[Husky] #2052275 - Modular Teams Co ($ 3,300.00)');
+  });
+
+  it('renders 1-click smart match suggestion button and pre-selects candidate in dropdown', async () => {
+    const onLink = vi.fn();
+    const unlinkedPayments: Payment[] = [
+      {
+        provider: 'husky',
+        recordKey: 'husky_2052275',
+        sourcePaymentId: '2052275',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Modular Teams Co',
+        amountCents: 1663524,
+        currency: 'BRL',
+        foreignAmountCents: 330000,
+        foreignCurrency: 'USD',
+        paymentDate: '2026-04-08',
+        sourceStatus: 'Recebida',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: '2026-04-08T10:00:00Z',
+        manualDeclaredAt: null,
+      },
+    ];
+
+    const audit: ReconciliationAuditRecord = {
+      timestamp: new Date().toISOString(),
+      declarationsFound: 1,
+      matchedCount: 0,
+      updatedCount: 0,
+      alreadyDeclaredCount: 0,
+      unmatchedCount: 1,
+      details: [
+        {
+          asaasPaymentId: '',
+          paymentReferenceId: '',
+          nfseNumber: '100',
+          adaflowNfseId: 1100,
+          takerName: 'Modular Teams Co',
+          amountCents: 1663524,
+          status: 'not_found',
+          requiresManualAction: true,
+        },
+      ],
+    };
+
+    render(
+      <ReconciliationCard
+        audit={audit}
+        unlinkedPayments={unlinkedPayments}
+        onLinkPaymentToNote={onLink}
+      />,
+    );
+
+    // Expand
+    fireEvent.click(screen.getByTestId('toggle-unmatched-details-btn'));
+
+    // Check quick-link button exists with formatted label
+    const quickLinkBtn = screen.getByTestId('quick-link-btn-1100');
+    expect(quickLinkBtn).toBeInTheDocument();
+    expect(quickLinkBtn).toHaveTextContent('⚡ Vincular a Modular Teams Co (R$ 16.635,24 - Husky)');
+
+    // Check dropdown pre-selects candidate
+    const select = screen.getByTestId('select-payment-1100') as HTMLSelectElement;
+    expect(select.value).toBe('husky_2052275');
+
+    // Click quick link button
+    await act(async () => {
+      fireEvent.click(quickLinkBtn);
+    });
+
+    expect(onLink).toHaveBeenCalledWith(1100, '100', unlinkedPayments[0]);
+  });
+
+  it('renders batch link button for unambiguous candidates with score >= 80 and links them in batch', async () => {
+    const onLink = vi.fn();
+    const unlinkedPayments: Payment[] = [
+      {
+        provider: 'husky',
+        recordKey: 'husky_1',
+        sourcePaymentId: '',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Modular Teams Co',
+        amountCents: 1663524,
+        currency: 'BRL',
+        paymentDate: '2026-04-08',
+        sourceStatus: 'Recebida',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: '2026-04-08T10:00:00Z',
+        manualDeclaredAt: null,
+      },
+      {
+        provider: 'asaas',
+        recordKey: 'asaas_2',
+        sourcePaymentId: '',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Empresa Alpha Ltda',
+        amountCents: 50000,
+        currency: 'BRL',
+        paymentDate: '2026-05-10',
+        sourceStatus: 'RECEIVED',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: '2026-05-10T10:00:00Z',
+        manualDeclaredAt: null,
+      },
+    ];
+
+    const audit: ReconciliationAuditRecord = {
+      timestamp: new Date().toISOString(),
+      declarationsFound: 2,
+      matchedCount: 0,
+      updatedCount: 0,
+      alreadyDeclaredCount: 0,
+      unmatchedCount: 2,
+      details: [
+        {
+          asaasPaymentId: '',
+          adaflowNfseId: 1101,
+          nfseNumber: '101',
+          takerName: 'Modular Teams Co',
+          amountCents: 1663524,
+          status: 'not_found',
+          requiresManualAction: true,
+        },
+        {
+          asaasPaymentId: '',
+          adaflowNfseId: 1102,
+          nfseNumber: '102',
+          takerName: 'Empresa Alpha Ltda',
+          amountCents: 50000,
+          status: 'not_found',
+          requiresManualAction: true,
+        },
+      ],
+    };
+
+    render(
+      <ReconciliationCard
+        audit={audit}
+        unlinkedPayments={unlinkedPayments}
+        onLinkPaymentToNote={onLink}
+      />,
+    );
+
+    // Expand
+    fireEvent.click(screen.getByTestId('toggle-unmatched-details-btn'));
+
+    // Check batch link button
+    const batchBtn = screen.getByTestId('batch-link-suggestions-btn');
+    expect(batchBtn).toBeInTheDocument();
+    expect(batchBtn).toHaveTextContent('⚡ Vincular todas as sugestões (2 notas)');
+
+    // Click batch button
+    await act(async () => {
+      fireEvent.click(batchBtn);
+    });
+
+    expect(onLink).toHaveBeenCalledTimes(2);
+    expect(onLink).toHaveBeenCalledWith(1101, '101', unlinkedPayments[0]);
+    expect(onLink).toHaveBeenCalledWith(1102, '102', unlinkedPayments[1]);
+  });
+
+  it('excludes conflicting suggestions from the batch link button', () => {
+    const unlinkedPayments: Payment[] = [
+      {
+        provider: 'asaas',
+        recordKey: 'asaas_shared',
+        sourcePaymentId: '',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Empresa Alpha Ltda',
+        amountCents: 50000,
+        currency: 'BRL',
+        paymentDate: '2026-05-10',
+        sourceStatus: 'RECEIVED',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: '2026-05-10T10:00:00Z',
+        manualDeclaredAt: null,
+      },
+    ];
+
+    // Two notes matching the SAME payment with score >= 80 -> ambiguous conflict!
+    const audit: ReconciliationAuditRecord = {
+      timestamp: new Date().toISOString(),
+      declarationsFound: 2,
+      matchedCount: 0,
+      updatedCount: 0,
+      alreadyDeclaredCount: 0,
+      unmatchedCount: 2,
+      details: [
+        {
+          asaasPaymentId: '',
+          adaflowNfseId: 1201,
+          nfseNumber: '201',
+          takerName: 'Empresa Alpha Ltda',
+          amountCents: 50000,
+          status: 'not_found',
+          requiresManualAction: true,
+        },
+        {
+          asaasPaymentId: '',
+          adaflowNfseId: 1202,
+          nfseNumber: '202',
+          takerName: 'Empresa Alpha Ltda',
+          amountCents: 50000,
+          status: 'not_found',
+          requiresManualAction: true,
+        },
+      ],
+    };
+
+    render(
+      <ReconciliationCard
+        audit={audit}
+        unlinkedPayments={unlinkedPayments}
+        onLinkPaymentToNote={vi.fn()}
+      />,
+    );
+
+    // Expand
+    fireEvent.click(screen.getByTestId('toggle-unmatched-details-btn'));
+
+    // Batch link button should NOT be rendered because 0 unambiguous candidates exist
+    expect(screen.queryByTestId('batch-link-suggestions-btn')).not.toBeInTheDocument();
+  });
+
+  it('does not display 1-click quick link button and does not pre-select candidate when score is below 80', () => {
+    const unlinkedPayments: Payment[] = [
+      {
+        provider: 'husky',
+        recordKey: 'husky_low_match',
+        sourcePaymentId: '',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Modular Teams Co',
+        amountCents: 1663524,
+        currency: 'BRL',
+        paymentDate: '2026-04-08',
+        sourceStatus: 'Recebida',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: '2026-04-08T10:00:00Z',
+        manualDeclaredAt: null,
+      },
+    ];
+
+    // Same name but different amount -> score is 40 (< 80)
+    const audit: ReconciliationAuditRecord = {
+      timestamp: new Date().toISOString(),
+      declarationsFound: 1,
+      matchedCount: 0,
+      updatedCount: 0,
+      alreadyDeclaredCount: 0,
+      unmatchedCount: 1,
+      details: [
+        {
+          asaasPaymentId: '',
+          paymentReferenceId: '',
+          nfseNumber: '100',
+          adaflowNfseId: 1100,
+          takerName: 'Modular Teams Co',
+          amountCents: 50000, // Different amount: score is 40 (< 80)
+          status: 'not_found',
+          requiresManualAction: true,
+        },
+      ],
+    };
+
+    render(
+      <ReconciliationCard
+        audit={audit}
+        unlinkedPayments={unlinkedPayments}
+        onLinkPaymentToNote={vi.fn()}
+      />,
+    );
+
+    // Expand details
+    fireEvent.click(screen.getByTestId('toggle-unmatched-details-btn'));
+
+    // 1-click quick link button must NOT be present
+    expect(screen.queryByTestId('quick-link-btn-1100')).not.toBeInTheDocument();
+
+    // Dropdown must NOT pre-select the low-score candidate
+    const select = screen.getByTestId('select-payment-1100') as HTMLSelectElement;
+    expect(select.value).toBe('');
+  });
+
+  it('does not display batch link button when only 1 suggestion exists (< 2)', () => {
+    const unlinkedPayments: Payment[] = [
+      {
+        provider: 'husky',
+        recordKey: 'husky_single',
+        sourcePaymentId: '',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Modular Teams Co',
+        amountCents: 1663524,
+        currency: 'BRL',
+        paymentDate: '2026-04-08',
+        sourceStatus: 'Recebida',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: '2026-04-08T10:00:00Z',
+        manualDeclaredAt: null,
+      },
+    ];
+
+    // Only 1 note matching with score 100
+    const audit: ReconciliationAuditRecord = {
+      timestamp: new Date().toISOString(),
+      declarationsFound: 1,
+      matchedCount: 0,
+      updatedCount: 0,
+      alreadyDeclaredCount: 0,
+      unmatchedCount: 1,
+      details: [
+        {
+          asaasPaymentId: '',
+          paymentReferenceId: '',
+          nfseNumber: '100',
+          adaflowNfseId: 1100,
+          takerName: 'Modular Teams Co',
+          amountCents: 1663524,
+          status: 'not_found',
+          requiresManualAction: true,
+        },
+      ],
+    };
+
+    render(
+      <ReconciliationCard
+        audit={audit}
+        unlinkedPayments={unlinkedPayments}
+        onLinkPaymentToNote={vi.fn()}
+      />,
+    );
+
+    // Expand details
+    fireEvent.click(screen.getByTestId('toggle-unmatched-details-btn'));
+
+    // Quick link button for this single note exists
+    expect(screen.getByTestId('quick-link-btn-1100')).toBeInTheDocument();
+
+    // Batch link button must NOT be present because only 1 suggestion exists
+    expect(screen.queryByTestId('batch-link-suggestions-btn')).not.toBeInTheDocument();
   });
 });

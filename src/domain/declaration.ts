@@ -142,6 +142,8 @@ export function reconcilePaymentObservation(
     payerName: observed.payerName ?? existing.payerName,
     amountCents: observed.amountCents ?? existing.amountCents,
     currency: observed.currency ?? existing.currency,
+    foreignAmountCents: observed.foreignAmountCents ?? existing.foreignAmountCents,
+    foreignCurrency: observed.foreignCurrency ?? existing.foreignCurrency,
     paymentDate: observed.paymentDate ?? existing.paymentDate,
     sourceStatus: observed.sourceStatus ?? existing.sourceStatus,
     paymentState: newPaymentState,
