@@ -339,20 +339,50 @@ describe('PaymentsScreen & UI Components', () => {
     it('reacts to filter dropdown changes in PaymentsScreen UI', () => {
       render(<PaymentsScreen payments={syntheticPayments} />);
 
+      // Default is declarationState: 'nao_declarado', so declared payments are hidden by default
+      expect(screen.queryByText('Cliente Emitido Adaflow')).not.toBeInTheDocument();
+
       const providerSelect = screen.getByLabelText('Filtrar por provedor');
       fireEvent.change(providerSelect, { target: { value: 'husky' } });
 
-      // Only Husky items should be visible
+      // Only undeclared Husky items should be visible
       expect(screen.getByText('Cliente Beta USD')).toBeInTheDocument();
-      expect(screen.getByText('Cliente Emitido Adaflow')).toBeInTheDocument();
+      expect(screen.getByText('Cliente Estado Desconhecido')).toBeInTheDocument();
       expect(screen.queryByText('Cliente Alfa BRL')).not.toBeInTheDocument();
 
-      // Reset filters button appears
+      // Reset filters button sets all filters to 'all'
       const resetButton = screen.getByRole('button', { name: 'Limpar todos os filtros' });
       fireEvent.click(resetButton);
 
-      // Now Alfa is visible again
+      // Now both Alfa and declared Husky items are visible
       expect(screen.getByText('Cliente Alfa BRL')).toBeInTheDocument();
+      expect(screen.getByText('Cliente Emitido Adaflow')).toBeInTheDocument();
+    });
+
+    it('shows only pending (nao_declarado) payments by default and toggles with Mostrar todos / Apenas pendentes', () => {
+      render(<PaymentsScreen payments={syntheticPayments} />);
+
+      // Undeclared payments are visible by default
+      expect(screen.getByText('Cliente Alfa BRL')).toBeInTheDocument();
+      expect(screen.getByText('Cliente Beta USD')).toBeInTheDocument();
+      // Declared payments are hidden by default
+      expect(screen.queryByText('Cliente Marcado Localmente')).not.toBeInTheDocument();
+      expect(screen.queryByText('Cliente Emitido Adaflow')).not.toBeInTheDocument();
+
+      const toggleBtn = screen.getByTestId('toggle-pending-all-btn');
+      expect(toggleBtn).toHaveTextContent('Mostrar todos');
+
+      // Click "Mostrar todos" to reveal declared payments
+      fireEvent.click(toggleBtn);
+      expect(toggleBtn).toHaveTextContent('Apenas pendentes');
+      expect(screen.getByText('Cliente Marcado Localmente')).toBeInTheDocument();
+      expect(screen.getByText('Cliente Emitido Adaflow')).toBeInTheDocument();
+
+      // Click "Apenas pendentes" to return to pending only
+      fireEvent.click(toggleBtn);
+      expect(toggleBtn).toHaveTextContent('Mostrar todos');
+      expect(screen.queryByText('Cliente Marcado Localmente')).not.toBeInTheDocument();
+      expect(screen.queryByText('Cliente Emitido Adaflow')).not.toBeInTheDocument();
     });
   });
 
@@ -465,6 +495,9 @@ describe('PaymentsScreen & UI Components', () => {
           onIssueAdaflow={onIssueAdaflow}
         />,
       );
+
+      // Click "Mostrar todos" to include all declaration states (including falha_adaflow)
+      fireEvent.click(screen.getByTestId('toggle-pending-all-btn'));
 
       const selectAll = screen.getByRole('checkbox', {
         name: 'Selecionar todos os pagamentos elegíveis visíveis',
@@ -840,6 +873,9 @@ describe('PaymentsScreen & UI Components', () => {
 
       render(<PaymentsScreen payments={[paymentWithLinkedNfse]} />);
 
+      // Initially filtered to pending only, shows empty state with 1-click button to show all
+      fireEvent.click(screen.getByRole('button', { name: 'Mostrar todos os pagamentos' }));
+
       const badge = document.querySelector('.badge-linked-nfse');
       expect(badge).toBeInTheDocument();
       expect(badge).toHaveTextContent('NFSe Nº 67');
@@ -873,6 +909,8 @@ describe('PaymentsScreen & UI Components', () => {
         />,
       );
 
+      fireEvent.click(screen.getByTestId('toggle-pending-all-btn'));
+
       const unlinkBtn = screen.getByRole('button', {
         name: 'Desvincular nota Nº 67 do pagamento',
       });
@@ -885,6 +923,37 @@ describe('PaymentsScreen & UI Components', () => {
         expect(handleUnlink).toHaveBeenCalledTimes(1);
       });
       expect(handleUnlink).toHaveBeenCalledWith(paymentWithLinkedNfse);
+    });
+
+    it('renders "Desmarcar todos (N)" button when declared payments exist and calls onUnmarkAllDeclared on click, plus clears selection via "Desmarcar seleção"', async () => {
+      const handleUnmarkAll = vi.fn().mockResolvedValue(undefined);
+      render(
+        <PaymentsScreen
+          payments={syntheticPayments}
+          onUnmarkAllDeclared={handleUnmarkAll}
+        />,
+      );
+
+      // Even while filtered to nao_declarado, "Desmarcar todos (1)" is visible for pay_rec_local_marked
+      const unmarkAllBtn = screen.getByTestId('btn-unmark-all-declared');
+      expect(unmarkAllBtn).toBeInTheDocument();
+      expect(unmarkAllBtn).toHaveTextContent('Desmarcar todos (1)');
+
+      // Select a row and test "Desmarcar seleção"
+      const checkbox = screen.getByLabelText('Selecionar pagamento de Cliente Alfa BRL');
+      fireEvent.click(checkbox);
+      expect(screen.getByTestId('selection-bar')).toBeInTheDocument();
+
+      const clearSelectionBtn = screen.getByTestId('btn-clear-selection');
+      expect(clearSelectionBtn).toHaveTextContent('Desmarcar seleção');
+      fireEvent.click(clearSelectionBtn);
+      expect(screen.queryByTestId('selection-bar')).not.toBeInTheDocument();
+
+      // Click "Desmarcar todos (1)"
+      fireEvent.click(unmarkAllBtn);
+      await waitFor(() => {
+        expect(handleUnmarkAll).toHaveBeenCalledTimes(1);
+      });
     });
   });
 });

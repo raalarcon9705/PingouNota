@@ -241,6 +241,9 @@ describe('App Navigation and Tab Integration', () => {
       expect(updated?.reconciliationMethod).toBe('manual_link');
     });
 
+    // Click "Mostrar todos" to reveal the now-declared payment
+    fireEvent.click(screen.getByTestId('toggle-pending-all-btn'));
+
     await waitFor(() => {
       expect(screen.getByText(/Nº 789/)).toBeInTheDocument();
     });
@@ -270,6 +273,11 @@ describe('App Navigation and Tab Integration', () => {
     render(<App />);
 
     await waitFor(() => {
+      expect(screen.getByTestId('toggle-pending-all-btn')).not.toBeDisabled();
+    });
+    fireEvent.click(screen.getByTestId('toggle-pending-all-btn'));
+
+    await waitFor(() => {
       expect(screen.getByText('Cliente Teste Unlink')).toBeInTheDocument();
       expect(screen.getByText(/Nº 555/)).toBeInTheDocument();
     });
@@ -288,6 +296,70 @@ describe('App Navigation and Tab Integration', () => {
 
     await waitFor(() => {
       expect(screen.queryByText(/Nº 555/)).not.toBeInTheDocument();
+    });
+  });
+
+  it('unmarks all declared payments via "Desmarcar todos" button in App', async () => {
+    await db.payments.bulkPut([
+      {
+        provider: 'asaas',
+        recordKey: 'pay_decl_1',
+        sourcePaymentId: 'pay_decl_1',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Declarado 1',
+        amountCents: 10000,
+        currency: 'BRL',
+        paymentDate: '2026-11-20',
+        sourceStatus: 'RECEIVED',
+        paymentState: 'recebido',
+        declarationState: 'marcado_localmente',
+        lastObservedAt: '2026-11-20T10:00:00Z',
+        manualDeclaredAt: '2026-11-20T10:00:00Z',
+        linkedNfseNumber: 'Nº 10',
+      },
+      {
+        provider: 'husky',
+        recordKey: 'pay_decl_2',
+        sourcePaymentId: 'pay_decl_2',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Declarado 2',
+        amountCents: 20000,
+        currency: 'BRL',
+        paymentDate: '2026-11-21',
+        sourceStatus: 'COMPLETED',
+        paymentState: 'recebido',
+        declarationState: 'marcado_localmente',
+        lastObservedAt: '2026-11-21T10:00:00Z',
+        manualDeclaredAt: '2026-11-21T10:00:00Z',
+        linkedAdaflowId: 20,
+      },
+    ]);
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('btn-unmark-all-declared')).toHaveTextContent('Desmarcar todos (2)');
+    });
+
+    fireEvent.click(screen.getByTestId('btn-unmark-all-declared'));
+
+    await waitFor(async () => {
+      const p1 = await db.payments.get(['asaas', 'pay_decl_1']);
+      const p2 = await db.payments.get(['husky', 'pay_decl_2']);
+      expect(p1?.declarationState).toBe('nao_declarado');
+      expect(p1?.linkedNfseNumber).toBeUndefined();
+      expect(p2?.declarationState).toBe('nao_declarado');
+      expect(p2?.linkedAdaflowId).toBeUndefined();
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Declarado 1')).toBeInTheDocument();
+      expect(screen.getByText('Declarado 2')).toBeInTheDocument();
+      expect(screen.queryByTestId('btn-unmark-all-declared')).not.toBeInTheDocument();
     });
   });
 

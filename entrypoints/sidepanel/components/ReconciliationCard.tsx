@@ -424,8 +424,14 @@ export const ReconciliationCard: React.FC<ReconciliationCardProps> = ({
                       note.paymentReferenceId || note.asaasPaymentId || '(não identificado)';
 
                     const filteredUnlinkedPayments = unlinkedPayments.filter((p) => {
-                      if (providerFilter === 'all') return true;
-                      return p.provider === providerFilter;
+                      if (providerFilter !== 'all' && p.provider !== providerFilter) return false;
+                      if (note.amountCents != null && note.amountCents > 0) {
+                        return (
+                          p.amountCents === note.amountCents ||
+                          (p.foreignAmountCents != null && p.foreignAmountCents === note.amountCents)
+                        );
+                      }
+                      return true;
                     });
 
                     const suggestion = suggestionsMap.get(note.adaflowNfseId);

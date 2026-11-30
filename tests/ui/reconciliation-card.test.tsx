@@ -879,4 +879,97 @@ describe('ReconciliationCard (Apple HIG)', () => {
     // Batch link button must NOT be present because only 1 suggestion exists
     expect(screen.queryByTestId('batch-link-suggestions-btn')).not.toBeInTheDocument();
   });
+
+  it('filters manual link select options to exact amount match (amountCents or foreignAmountCents) when note has amountCents', () => {
+    const unlinkedPayments: Payment[] = [
+      {
+        provider: 'asaas',
+        recordKey: 'asaas_exact',
+        sourcePaymentId: '100',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Pagador Valor Exato',
+        amountCents: 75000,
+        currency: 'BRL',
+        paymentDate: '2026-04-08',
+        sourceStatus: 'RECEIVED',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: '2026-04-08T10:00:00Z',
+        manualDeclaredAt: null,
+      },
+      {
+        provider: 'husky',
+        recordKey: 'husky_foreign_exact',
+        sourcePaymentId: '200',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Pagador Foreign Exato',
+        amountCents: 375000,
+        foreignAmountCents: 75000,
+        currency: 'BRL',
+        paymentDate: '2026-04-08',
+        sourceStatus: 'Recebida',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: '2026-04-08T10:00:00Z',
+        manualDeclaredAt: null,
+      },
+      {
+        provider: 'asaas',
+        recordKey: 'asaas_mismatch',
+        sourcePaymentId: '300',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Pagador Valor Diferente',
+        amountCents: 80000,
+        currency: 'BRL',
+        paymentDate: '2026-04-08',
+        sourceStatus: 'RECEIVED',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: '2026-04-08T10:00:00Z',
+        manualDeclaredAt: null,
+      },
+    ];
+
+    const audit: ReconciliationAuditRecord = {
+      timestamp: new Date().toISOString(),
+      declarationsFound: 1,
+      matchedCount: 0,
+      updatedCount: 0,
+      alreadyDeclaredCount: 0,
+      unmatchedCount: 1,
+      details: [
+        {
+          asaasPaymentId: '',
+          nfseNumber: '300',
+          adaflowNfseId: 1300,
+          takerName: 'Cliente Nota',
+          amountCents: 75000,
+          status: 'not_found',
+          requiresManualAction: true,
+        },
+      ],
+    };
+
+    render(
+      <ReconciliationCard
+        audit={audit}
+        unlinkedPayments={unlinkedPayments}
+        onLinkPaymentToNote={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByTestId('toggle-unmatched-details-btn'));
+
+    const select = screen.getByTestId('select-payment-1300') as HTMLSelectElement;
+    const optionValues = Array.from(select.options).map((o) => o.value);
+    expect(optionValues).toContain('asaas_exact');
+    expect(optionValues).toContain('husky_foreign_exact');
+    expect(optionValues).not.toContain('asaas_mismatch');
+  });
 });

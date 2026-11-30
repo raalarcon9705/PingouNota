@@ -1084,6 +1084,51 @@ export async function unlinkPaymentFromNfse(params: UnlinkPaymentFromNfseParams)
 }
 
 /**
+ * Unmarks and unlinks all declared/linked payments in Dexie atomically, reverting them to nao_declarado.
+ */
+export async function unlinkAllPaymentsFromNfse(
+  dbInstance: PingouNotaDB = db,
+): Promise<number> {
+  let unmarkedCount = 0;
+
+  await dbInstance.transaction('rw', dbInstance.payments, async () => {
+    const allPayments = await dbInstance.payments.toArray();
+    for (const p of allPayments) {
+      if (
+        p.declarationState === 'marcado_localmente' ||
+        p.linkedAdaflowId != null ||
+        p.linkedNfseNumber != null
+      ) {
+        p.declarationState = 'nao_declarado';
+        p.manualDeclaredAt = null;
+        delete p.linkedNfseNumber;
+        delete p.linkedAdaflowId;
+        delete p.reconciliationMethod;
+        delete p.reconciledAt;
+        delete p.matchScore;
+        await dbInstance.payments.put(p);
+        unmarkedCount++;
+      }
+    }
+  });
+
+  const currentAudit = await getLastReconciliationAudit();
+  if (currentAudit) {
+    for (const d of currentAudit.details) {
+      d.status = 'not_found';
+      d.requiresManualAction = true;
+    }
+    currentAudit.matchedCount = 0;
+    currentAudit.updatedCount = 0;
+    currentAudit.alreadyDeclaredCount = 0;
+    currentAudit.unmatchedCount = currentAudit.details.length;
+    await saveLastReconciliationAudit(currentAudit);
+  }
+
+  return unmarkedCount;
+}
+
+/**
  * Triggers a direct Adaflow NFSe fetch and reconciliation from the extension context (sidepanel/background),
  * falling back to TRIGGER_ADAFLOW_SYNC if no invoices are returned directly.
  */

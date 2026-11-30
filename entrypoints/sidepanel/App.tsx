@@ -24,6 +24,7 @@ import {
   getProposedTemplates,
   linkPaymentToNfse,
   unlinkPaymentFromNfse,
+  unlinkAllPaymentsFromNfse,
   RECONCILIATION_AUDIT_STORAGE_KEY,
 } from '../../src/services/adaflow-reconciliation';
 
@@ -301,6 +302,12 @@ export const App: React.FC = () => {
     await loadData();
   };
 
+  const handleUnmarkAllDeclared = async () => {
+    await unlinkAllPaymentsFromNfse(db);
+    await loadData();
+    await refreshProposalCounts();
+  };
+
   return (
     <main className="panel" role="main">
       <header className="panel-header">
@@ -434,6 +441,7 @@ export const App: React.FC = () => {
                 onLinkPaymentToNote={handleLinkPaymentToNote}
                 onSearchAsaasPayment={handleSearchAsaasPayment}
                 onUnlinkPayment={handleUnlinkPayment}
+                onUnmarkAllDeclared={handleUnmarkAllDeclared}
                 onNavigateReconciliation={() => setActiveTab('conciliacao')}
               />
             )}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import type { Payment } from '../../../src/domain/payment';
 import { formatCurrency, formatDatePtBr } from './PaymentRow';
 
@@ -28,8 +28,29 @@ export const LinkNfseDialog: React.FC<LinkNfseDialogProps> = ({
   onClose,
   onConfirm,
 }) => {
+  const totalAmountCents = payments.reduce(
+    (sum, p) => sum + (p.amountCents || 0),
+    0,
+  );
+  const singlePayment = payments[0];
+
+  const matchingUnmatchedNotes = useMemo(() => {
+    if (totalAmountCents <= 0) return unmatchedNotes;
+    return unmatchedNotes.filter((note) => {
+      if (note.amountCents != null && note.amountCents > 0) {
+        return (
+          note.amountCents === totalAmountCents ||
+          (payments.length === 1 &&
+            singlePayment?.foreignAmountCents != null &&
+            note.amountCents === singlePayment.foreignAmountCents)
+        );
+      }
+      return true;
+    });
+  }, [unmatchedNotes, totalAmountCents, payments.length, singlePayment?.foreignAmountCents]);
+
   const [linkMode, setLinkMode] = useState<'adaflow_note' | 'manual_nfse'>(
-    unmatchedNotes.length > 0 ? 'adaflow_note' : 'manual_nfse',
+    matchingUnmatchedNotes.length > 0 ? 'adaflow_note' : 'manual_nfse',
   );
   const [selectedAdaflowNfseId, setSelectedAdaflowNfseId] = useState<string>('');
   const [manualNfseNumber, setManualNfseNumber] = useState<string>('');
@@ -38,13 +59,13 @@ export const LinkNfseDialog: React.FC<LinkNfseDialogProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setLinkMode(unmatchedNotes.length > 0 ? 'adaflow_note' : 'manual_nfse');
+      setLinkMode(matchingUnmatchedNotes.length > 0 ? 'adaflow_note' : 'manual_nfse');
       setSelectedAdaflowNfseId('');
       setManualNfseNumber('');
       setIsSubmitting(false);
       setErrorMessage(null);
     }
-  }, [isOpen, unmatchedNotes.length]);
+  }, [isOpen, matchingUnmatchedNotes.length]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -58,12 +79,6 @@ export const LinkNfseDialog: React.FC<LinkNfseDialogProps> = ({
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
-
-  const totalAmountCents = payments.reduce(
-    (sum, p) => sum + (p.amountCents || 0),
-    0,
-  );
-  const singlePayment = payments[0];
 
   const isConfirmDisabled =
     isSubmitting ||
@@ -79,7 +94,7 @@ export const LinkNfseDialog: React.FC<LinkNfseDialogProps> = ({
     try {
       if (linkMode === 'adaflow_note') {
         const noteIdNum = Number(selectedAdaflowNfseId);
-        const note = unmatchedNotes.find((n) => n.adaflowNfseId === noteIdNum);
+        const note = matchingUnmatchedNotes.find((n) => n.adaflowNfseId === noteIdNum);
         if (!note) {
           throw new Error('Nota fiscal selecionada não encontrada.');
         }
@@ -231,15 +246,15 @@ export const LinkNfseDialog: React.FC<LinkNfseDialogProps> = ({
                     data-testid="link-nfse-select"
                     value={selectedAdaflowNfseId}
                     onChange={(e) => setSelectedAdaflowNfseId(e.target.value)}
-                    disabled={isSubmitting || unmatchedNotes.length === 0}
+                    disabled={isSubmitting || matchingUnmatchedNotes.length === 0}
                     aria-label="Notas pendentes da Adaflow"
                   >
                     <option value="">
-                      {unmatchedNotes.length === 0
+                      {matchingUnmatchedNotes.length === 0
                         ? 'Nenhuma nota pendente disponível'
                         : 'Selecione uma nota pendente...'}
                     </option>
-                    {unmatchedNotes.map((note) => {
+                    {matchingUnmatchedNotes.map((note) => {
                       const amountText =
                         note.amountCents != null
                           ? ` (${formatCurrency(note.amountCents, 'BRL')})`

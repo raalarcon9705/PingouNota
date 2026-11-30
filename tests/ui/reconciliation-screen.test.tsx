@@ -152,25 +152,44 @@ describe('ReconciliationScreen View', () => {
     });
   });
 
-  it('renders unmatched notes in Pendentes tab with on-demand Asaas search and manual link', async () => {
+  it('renders unmatched notes in Pendentes tab with on-demand Asaas search and manual link filtered to exact amount match', async () => {
     const db = createDatabase('test_recon_screen_pendentes');
-    await db.payments.put({
-      provider: 'asaas',
-      recordKey: 'asaas_999',
-      sourcePaymentId: '999',
-      identityConfidence: 'high',
-      ambiguousIdentity: false,
-      identityFingerprint: null,
-      payerName: 'Outro Pagador',
-      amountCents: 5000,
-      currency: 'BRL',
-      paymentDate: '2026-10-10',
-      sourceStatus: 'Recebido',
-      paymentState: 'recebido',
-      declarationState: 'nao_declarado',
-      lastObservedAt: '2026-10-10T12:00:00Z',
-      manualDeclaredAt: null,
-    });
+    await db.payments.bulkPut([
+      {
+        provider: 'asaas',
+        recordKey: 'asaas_999',
+        sourcePaymentId: '999',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Outro Pagador Valor Igual',
+        amountCents: 1500,
+        currency: 'BRL',
+        paymentDate: '2026-09-01',
+        sourceStatus: 'Recebido',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: '2026-09-01T12:00:00Z',
+        manualDeclaredAt: null,
+      },
+      {
+        provider: 'asaas',
+        recordKey: 'asaas_different_amount',
+        sourcePaymentId: '888',
+        identityConfidence: 'high',
+        ambiguousIdentity: false,
+        identityFingerprint: null,
+        payerName: 'Pagador Valor Diferente',
+        amountCents: 5000,
+        currency: 'BRL',
+        paymentDate: '2026-10-10',
+        sourceStatus: 'Recebido',
+        paymentState: 'recebido',
+        declarationState: 'nao_declarado',
+        lastObservedAt: '2026-10-10T12:00:00Z',
+        manualDeclaredAt: null,
+      },
+    ]);
 
     const declarations: AdaflowReconciledDeclaration[] = [
       {
@@ -206,8 +225,12 @@ describe('ReconciliationScreen View', () => {
     fireEvent.click(screen.getByRole('button', { name: /dispensar aviso de erro/i }));
     expect(screen.queryByTestId('reconciliation-action-error')).not.toBeInTheDocument();
 
-    // Test manual link
-    const select = screen.getByLabelText(/vincular a cobrança asaas/i);
+    // Test manual link: only exact amount match (1500) appears in select
+    const select = screen.getByLabelText(/vincular a cobrança asaas/i) as HTMLSelectElement;
+    const optionValues = Array.from(select.options).map((o) => o.value);
+    expect(optionValues).toContain('asaas_999');
+    expect(optionValues).not.toContain('asaas_different_amount');
+
     fireEvent.change(select, { target: { value: 'asaas_999' } });
     fireEvent.click(screen.getByRole('button', { name: /^vincular$/i }));
 

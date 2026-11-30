@@ -41,9 +41,18 @@ export function UnmatchedNoteCard<T extends UnmatchedPaymentCandidate = Payment>
 
   const selectId = `unmatched-select-payment-${declaration.adaflowNfseId}`;
 
+  const exactAmountPayments =
+    declaration.amountCents != null && declaration.amountCents > 0
+      ? unlinkedPayments.filter(
+          (p) =>
+            p.amountCents === declaration.amountCents ||
+            (p.foreignAmountCents != null && p.foreignAmountCents === declaration.amountCents),
+        )
+      : unlinkedPayments;
+
   const handleLink = () => {
     if (!selectedKey || !onManualLink) return;
-    const payment = unlinkedPayments.find((p) => p.recordKey === selectedKey);
+    const payment = exactAmountPayments.find((p) => p.recordKey === selectedKey);
     if (payment) {
       onManualLink(payment);
       setSelectedKey('');
@@ -122,15 +131,15 @@ export function UnmatchedNoteCard<T extends UnmatchedPaymentCandidate = Payment>
               className="unmatched-payment-select"
               value={selectedKey}
               onChange={(e) => setSelectedKey(e.target.value)}
-              disabled={isLinking || unlinkedPayments.length === 0}
+              disabled={isLinking || exactAmountPayments.length === 0}
               aria-label="Vincular a cobrança Asaas"
             >
               <option value="">
-                {unlinkedPayments.length === 0
+                {exactAmountPayments.length === 0
                   ? 'Nenhuma cobrança não vinculada disponível'
                   : 'Selecione uma cobrança...'}
               </option>
-              {unlinkedPayments.map((p) => {
+              {exactAmountPayments.map((p) => {
                 const providerTag =
                   p.provider === 'husky'
                     ? '[Husky] '

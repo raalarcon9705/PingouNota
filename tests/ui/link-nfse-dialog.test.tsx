@@ -117,8 +117,12 @@ describe('LinkNfseDialog Component', () => {
     // Initially no note is selected, confirm button is disabled
     expect(confirmBtn).toBeDisabled();
 
-    // Select note 1067
-    const select = screen.getByTestId('link-nfse-select');
+    // Select note 1067 (only exact amount match 150000 is listed, 1068 with 200000 is excluded)
+    const select = screen.getByTestId('link-nfse-select') as HTMLSelectElement;
+    const optionValues = Array.from(select.options).map((o) => o.value);
+    expect(optionValues).toContain('1067');
+    expect(optionValues).not.toContain('1068');
+
     fireEvent.change(select, { target: { value: '1067' } });
 
     expect(confirmBtn).not.toBeDisabled();
@@ -210,5 +214,49 @@ describe('LinkNfseDialog Component', () => {
     await waitFor(() => {
       expect(screen.getByText('Falha ao vincular no banco')).toBeInTheDocument();
     });
+  });
+
+  it('defaults to manual_nfse mode and disables select when no unmatchedNote matches payment amount, and includes notes matching foreignAmountCents', () => {
+    const paymentNoMatch: Payment = {
+      ...dummyPayment,
+      amountCents: 99999,
+    };
+
+    const { unmount } = render(
+      <LinkNfseDialog
+        isOpen={true}
+        payments={[paymentNoMatch]}
+        unmatchedNotes={dummyUnmatchedNotes}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    // Since neither 150000 nor 200000 matches 99999, it defaults to manual_nfse mode
+    expect(screen.getByTestId('link-nfse-manual-input')).toBeInTheDocument();
+    unmount();
+
+    // When a single payment has foreignAmountCents matching a note's amountCents, that note is included
+    const huskyForeignPayment: Payment = {
+      ...dummyPayment,
+      provider: 'husky',
+      amountCents: 950000,
+      foreignAmountCents: 200000,
+    };
+
+    render(
+      <LinkNfseDialog
+        isOpen={true}
+        payments={[huskyForeignPayment]}
+        unmatchedNotes={dummyUnmatchedNotes}
+        onClose={vi.fn()}
+        onConfirm={vi.fn()}
+      />,
+    );
+
+    const select = screen.getByTestId('link-nfse-select') as HTMLSelectElement;
+    const optionValues = Array.from(select.options).map((o) => o.value);
+    expect(optionValues).toContain('1068');
+    expect(optionValues).not.toContain('1067');
   });
 });

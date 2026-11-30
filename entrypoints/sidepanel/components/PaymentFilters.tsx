@@ -15,7 +15,7 @@ export interface FilterState {
 export const initialFilterState: FilterState = {
   provider: 'all',
   paymentState: 'all',
-  declarationState: 'all',
+  declarationState: 'nao_declarado',
 };
 
 export function filterPayments(payments: Payment[], filters: FilterState): Payment[] {
@@ -74,7 +74,19 @@ export const PaymentFilters: React.FC<PaymentFiltersProps> = ({
     filters.declarationState !== 'all';
 
   const handleReset = () => {
-    onChange(initialFilterState);
+    onChange({
+      provider: 'all',
+      paymentState: 'all',
+      declarationState: 'all',
+    });
+  };
+
+  const handleTogglePendingAll = () => {
+    onChange({
+      ...filters,
+      declarationState:
+        filters.declarationState === 'nao_declarado' ? 'all' : 'nao_declarado',
+    });
   };
 
   return (
@@ -132,8 +144,19 @@ export const PaymentFilters: React.FC<PaymentFiltersProps> = ({
         </div>
       </div>
 
-      {hasActiveFilters && (
-        <div className="filter-reset-row">
+      <div className="filter-reset-row">
+        <button
+          type="button"
+          className="btn btn-link"
+          data-testid="toggle-pending-all-btn"
+          onClick={handleTogglePendingAll}
+          disabled={disabled}
+        >
+          {filters.declarationState === 'nao_declarado'
+            ? 'Mostrar todos'
+            : 'Apenas pendentes'}
+        </button>
+        {hasActiveFilters && (
           <button
             type="button"
             className="btn btn-link"
@@ -143,8 +166,8 @@ export const PaymentFilters: React.FC<PaymentFiltersProps> = ({
           >
             Limpar filtros
           </button>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 };

@@ -15,6 +15,8 @@ import {
   type AdaflowReconciledDeclaration,
   linkPaymentToNfse,
   unlinkPaymentFromNfse,
+  unlinkAllPaymentsFromNfse,
+  saveLastReconciliationAudit,
 } from '../src/services/adaflow-reconciliation';
 import { extensionMessageSchema } from '../src/shared/messages';
 
@@ -1213,6 +1215,82 @@ describe('Adaflow Reconciliation Service', () => {
       expect(unlinked?.reconciliationMethod).toBeUndefined();
       expect(unlinked?.reconciledAt).toBeUndefined();
       expect(unlinked?.matchScore).toBeUndefined();
+    });
+
+    it('unlinks all declared and linked payments and resets reconciliation audit counts via unlinkAllPaymentsFromNfse', async () => {
+      const db = createDatabase('test_db_unlink_all');
+      await db.payments.bulkPut([
+        makePayment({
+          recordKey: 'decl_1',
+          declarationState: 'marcado_localmente',
+          manualDeclaredAt: '2026-11-20T10:00:00Z',
+          linkedNfseNumber: 'Nº 10',
+          linkedAdaflowId: 10,
+          reconciliationMethod: 'exact_id',
+          reconciledAt: '2026-11-20T10:00:00Z',
+          matchScore: 100,
+        }),
+        makePayment({
+          provider: 'husky',
+          recordKey: 'decl_2',
+          declarationState: 'emitida_adaflow',
+          linkedNfseNumber: 'Nº 20',
+          linkedAdaflowId: 20,
+        }),
+        makePayment({
+          recordKey: 'undecl_3',
+          declarationState: 'nao_declarado',
+        }),
+      ]);
+
+      await saveLastReconciliationAudit({
+        timestamp: '2026-11-20T10:00:00Z',
+        declarationsFound: 2,
+        matchedCount: 2,
+        updatedCount: 1,
+        alreadyDeclaredCount: 1,
+        unmatchedCount: 0,
+        details: [
+          {
+            asaasPaymentId: '1',
+            adaflowNfseId: 10,
+            nfseNumber: 'Nº 10',
+            status: 'updated',
+            requiresManualAction: false,
+          },
+          {
+            asaasPaymentId: '2',
+            adaflowNfseId: 20,
+            nfseNumber: 'Nº 20',
+            status: 'already_declared',
+            requiresManualAction: false,
+          },
+        ],
+      });
+
+      const count = await unlinkAllPaymentsFromNfse(db);
+      expect(count).toBe(2);
+
+      const p1 = await db.payments.get(['asaas', 'decl_1']);
+      expect(p1?.declarationState).toBe('nao_declarado');
+      expect(p1?.manualDeclaredAt).toBeNull();
+      expect(p1?.linkedNfseNumber).toBeUndefined();
+      expect(p1?.linkedAdaflowId).toBeUndefined();
+      expect(p1?.reconciliationMethod).toBeUndefined();
+      expect(p1?.reconciledAt).toBeUndefined();
+      expect(p1?.matchScore).toBeUndefined();
+
+      const p2 = await db.payments.get(['husky', 'decl_2']);
+      expect(p2?.declarationState).toBe('nao_declarado');
+      expect(p2?.linkedNfseNumber).toBeUndefined();
+      expect(p2?.linkedAdaflowId).toBeUndefined();
+
+      const audit = await getLastReconciliationAudit();
+      expect(audit?.matchedCount).toBe(0);
+      expect(audit?.updatedCount).toBe(0);
+      expect(audit?.alreadyDeclaredCount).toBe(0);
+      expect(audit?.unmatchedCount).toBe(2);
+      expect(audit?.details.every((d) => d.status === 'not_found' && d.requiresManualAction)).toBe(true);
     });
   });
 });

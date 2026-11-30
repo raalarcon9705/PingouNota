@@ -113,7 +113,7 @@ describe('Reconciliation Interactive Cards', () => {
     expect(onSearchAsaas).toHaveBeenCalledWith('932162415');
   });
 
-  it('renders manual link combobox and triggers onManualLink', () => {
+  it('renders manual link combobox filtered to exact amount match (including foreignAmountCents) and triggers onManualLink', () => {
     const onManualLink = vi.fn();
     const candidatePayment = {
       provider: 'asaas' as const,
@@ -131,6 +131,39 @@ describe('Reconciliation Interactive Cards', () => {
       lastObservedAt: '2026-10-17T12:00:00Z',
       manualDeclaredAt: null,
     };
+    const foreignMatchPayment = {
+      provider: 'husky' as const,
+      recordKey: 'husky_foreign_5000',
+      sourcePaymentId: '500',
+      identityConfidence: 'high' as const,
+      ambiguousIdentity: false,
+      identityFingerprint: null,
+      payerName: 'Cliente Foreign Match',
+      amountCents: 25000,
+      foreignAmountCents: 5000,
+      currency: 'BRL',
+      sourceStatus: 'COMPLETED',
+      paymentState: 'recebido' as const,
+      declarationState: 'nao_declarado' as const,
+      lastObservedAt: '2026-10-17T12:00:00Z',
+      manualDeclaredAt: null,
+    };
+    const nonMatchingPayment = {
+      provider: 'asaas' as const,
+      recordKey: 'asaas_wrong_amount',
+      sourcePaymentId: '888',
+      identityConfidence: 'high' as const,
+      ambiguousIdentity: false,
+      identityFingerprint: null,
+      payerName: 'Cliente Valor Diferente',
+      amountCents: 9999,
+      currency: 'BRL',
+      sourceStatus: 'Recebido',
+      paymentState: 'recebido' as const,
+      declarationState: 'nao_declarado' as const,
+      lastObservedAt: '2026-10-17T12:00:00Z',
+      manualDeclaredAt: null,
+    };
 
     render(
       <UnmatchedNoteCard
@@ -139,12 +172,17 @@ describe('Reconciliation Interactive Cards', () => {
           nfseNumber: 'Nº 200',
           amountCents: 5000,
         }}
-        unlinkedPayments={[candidatePayment]}
+        unlinkedPayments={[candidatePayment, foreignMatchPayment, nonMatchingPayment]}
         onManualLink={onManualLink}
       />,
     );
 
-    const select = screen.getByLabelText(/vincular a cobrança asaas/i);
+    const select = screen.getByLabelText(/vincular a cobrança asaas/i) as HTMLSelectElement;
+    const optionValues = Array.from(select.options).map((o) => o.value);
+    expect(optionValues).toContain('asaas_999');
+    expect(optionValues).toContain('husky_foreign_5000');
+    expect(optionValues).not.toContain('asaas_wrong_amount');
+
     fireEvent.change(select, { target: { value: 'asaas_999' } });
 
     const linkBtn = screen.getByRole('button', { name: /vincular/i });

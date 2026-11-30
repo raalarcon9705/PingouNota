@@ -5,6 +5,7 @@ import type { ScanStatus as ScanStatusType } from '../../../src/services/scan-co
 import {
   getLastReconciliationAudit,
   getAdaflowSyncState,
+  unlinkAllPaymentsFromNfse,
   RECONCILIATION_AUDIT_STORAGE_KEY,
   ADAFLOW_SYNC_STATE_STORAGE_KEY,
   type AdaflowSyncState,
@@ -113,6 +114,7 @@ export interface PaymentsScreenProps {
     payment: Payment,
   ) => Promise<void> | void;
   onUnlinkPayment?: (payment: Payment) => Promise<void> | void;
+  onUnmarkAllDeclared?: () => Promise<void> | void;
   onSearchAsaasPayment?: (asaasId: string) => Promise<void> | void;
   onNavigateReconciliation?: () => void;
 }
@@ -134,6 +136,7 @@ export const PaymentsScreen: React.FC<PaymentsScreenProps> = ({
   unlinkedPayments,
   onLinkPaymentToNote,
   onUnlinkPayment,
+  onUnmarkAllDeclared,
   onSearchAsaasPayment,
   onNavigateReconciliation,
 }) => {
@@ -240,6 +243,31 @@ export const PaymentsScreen: React.FC<PaymentsScreenProps> = ({
   }, [isControlled]);
 
   const summary = useMemo(() => calculatePaymentSummary(rawPayments), [rawPayments]);
+
+  const declaredPaymentsCount = useMemo(
+    () =>
+      rawPayments.filter(
+        (p) =>
+          p.declarationState === 'marcado_localmente' ||
+          p.linkedNfseNumber != null ||
+          p.linkedAdaflowId != null,
+      ).length,
+    [rawPayments],
+  );
+
+  const handleUnmarkAllDeclared = async () => {
+    if (onUnmarkAllDeclared) {
+      await onUnmarkAllDeclared();
+    } else {
+      await unlinkAllPaymentsFromNfse();
+      if (!isControlled) {
+        const items = await listPayments();
+        setInternalPayments(items);
+      }
+      await loadReconciliationData();
+    }
+    setSelectedRecordKeys(new Set());
+  };
 
   const sortedPayments = useMemo(() => sortPayments(rawPayments), [rawPayments]);
 
@@ -375,6 +403,21 @@ export const PaymentsScreen: React.FC<PaymentsScreenProps> = ({
       {/* Filters */}
       <PaymentFilters filters={filters} onChange={setFilters} disabled={isLoading} />
 
+      {declaredPaymentsCount > 0 && (
+        <div className="payments-declared-toolbar">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            data-testid="btn-unmark-all-declared"
+            aria-label="Desmarcar todos os pagamentos declarados"
+            onClick={handleUnmarkAllDeclared}
+            disabled={isLoading}
+          >
+            Desmarcar todos ({declaredPaymentsCount})
+          </button>
+        </div>
+      )}
+
       {/* Loading state */}
       {isLoading && (
         <div className="loading-state" role="status" aria-live="polite">
@@ -429,6 +472,17 @@ export const PaymentsScreen: React.FC<PaymentsScreenProps> = ({
         >
           <h3>Nenhum pagamento encontrado</h3>
           <p>Nenhum pagamento corresponde aos filtros selecionados.</p>
+          {filters.declarationState === 'nao_declarado' && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() =>
+                setFilters((prev) => ({ ...prev, declarationState: 'all' }))
+              }
+            >
+              Mostrar todos os pagamentos
+            </button>
+          )}
         </div>
       )}
 
@@ -499,6 +553,15 @@ export const PaymentsScreen: React.FC<PaymentsScreenProps> = ({
             </span>
           </div>
           <div className="selection-bar-actions">
+            <button
+              type="button"
+              className="btn btn-link"
+              onClick={() => setSelectedRecordKeys(new Set())}
+              data-testid="btn-clear-selection"
+              aria-label="Desmarcar seleção"
+            >
+              Desmarcar seleção
+            </button>
             {onLinkPaymentToNote && (
               <button
                 type="button"
