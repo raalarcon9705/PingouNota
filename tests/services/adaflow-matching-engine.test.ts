@@ -434,7 +434,7 @@ describe('Adaflow Matching Engine', () => {
       expect(resSeedfy.reasons).toContain('name_similarity');
     });
 
-    it('matches Husky BRL amount within 3% fee / FX rounding tolerance (+55 points)', () => {
+    it('matches Husky BRL amount within 3% fee / FX rounding tolerance (+55 points, capped at 94)', () => {
       const declSlightlyRounded: AdaflowReconciledDeclaration = {
         asaasPaymentId: '',
         adaflowNfseId: 134004,
@@ -455,10 +455,47 @@ describe('Adaflow Matching Engine', () => {
       };
 
       const res = calculateMatchScore(declSlightlyRounded, huskyRounded);
-      // 55 (amount tolerance) + 40 (name match) + 5 (same date) = 100
-      expect(res.score).toBe(100);
+      // 55 (amount tolerance) + 40 (name match) + 5 (same date) = 100, capped at 94 for non-exact amount
+      expect(res.score).toBe(94);
       expect(res.reasons).toContain('amount_match');
       expect(res.reasons).toContain('name_similarity');
+    });
+
+    it('rejects Husky fuzzy amount tolerance when dates are > 65 days apart or names contradict', () => {
+      const declNov2025: AdaflowReconciledDeclaration = {
+        asaasPaymentId: '',
+        adaflowNfseId: 130063,
+        nfseNumber: 'Nº 63',
+        takerName: 'Agentic Dream',
+        amountCents: 1684890,
+        date: '28/11/2025',
+      };
+      const huskyMar2026: Payment = {
+        ...basePayment,
+        provider: 'husky',
+        recordKey: 'husky_2238330',
+        sourcePaymentId: '2238330',
+        payerName: 'Modular Teams Co',
+        amountCents: 1627996, // ~3.37% diff
+        currency: 'BRL',
+        paymentDate: '2026-03-23', // > 115 days apart
+      };
+
+      const resDistant = calculateMatchScore(declNov2025, huskyMar2026);
+      expect(resDistant.reasons).not.toContain('amount_match');
+      expect(resDistant.score).toBeLessThan(85);
+
+      const declContradictoryName: AdaflowReconciledDeclaration = {
+        asaasPaymentId: '',
+        adaflowNfseId: 130064,
+        nfseNumber: 'Nº 64',
+        takerName: 'Seedfy Ecosystem SL',
+        amountCents: 1630000,
+        date: '23/03/2026',
+      };
+      const resDiffName = calculateMatchScore(declContradictoryName, huskyMar2026);
+      expect(resDiffName.reasons).not.toContain('amount_match');
+      expect(resDiffName.score).toBeLessThan(85);
     });
 
     it('matches when decl.amountCents is undefined (legacy cached audit) with matching client name (score >= 80)', () => {

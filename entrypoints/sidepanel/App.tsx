@@ -22,6 +22,7 @@ import {
   getLastReconciliationAudit,
   getProposedTakers,
   getProposedTemplates,
+  healStaleReconciliationFromAudit,
   linkPaymentToNfse,
   unlinkPaymentFromNfse,
   unlinkAllPaymentsFromNfse,
@@ -124,6 +125,7 @@ export const App: React.FC = () => {
 
   const loadData = useCallback(async () => {
     try {
+      await healStaleReconciliationFromAudit(db);
       const items = await listPayments();
       setPayments(items);
 

@@ -8,6 +8,7 @@ import {
 } from '../../../src/services/adaflow-matching-engine';
 import {
   getLastReconciliationAudit,
+  healStaleReconciliationFromAudit,
   linkPaymentToNfse,
   unlinkPaymentFromNfse,
   syncAdaflowFromExtension,
@@ -107,6 +108,7 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
 
   const loadStorageData = useCallback(async () => {
     try {
+      await healStaleReconciliationFromAudit(targetDb);
       const [auditData, syncData] = await Promise.all([
         getLastReconciliationAudit(),
         getAdaflowSyncState(),
@@ -116,7 +118,7 @@ export const ReconciliationScreen: React.FC<ReconciliationScreenProps> = ({
     } catch (err) {
       console.warn('[PingouNota:ReconciliationScreen] Falha ao carregar estado do storage:', err);
     }
-  }, [isControlledAudit, isControlledSync]);
+  }, [isControlledAudit, isControlledSync, targetDb]);
 
   useEffect(() => {
     loadStorageData();

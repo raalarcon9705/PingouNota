@@ -153,10 +153,27 @@ export function calculateMatchScore(
   const reasons: MatchScoreResult['reasons'] = [];
 
   const hasKnownDeclAmount = decl.amountCents != null && decl.amountCents > 0;
+  const declDate = parseBrDate(decl.date);
+  const payDate = payment.paymentDate ? parseBrDate(payment.paymentDate) : null;
+  const diffDays =
+    declDate && payDate
+      ? Math.round(Math.abs(declDate.getTime() - payDate.getTime()) / (1000 * 60 * 60 * 24))
+      : null;
+
+  const takerName = decl.takerName?.trim();
+  const payerName = payment.payerName?.trim();
+  const hasBothNames = Boolean(takerName && payerName);
+  const takerSim = calculateNameSimilarity(takerName, payerName);
+  const descSim =
+    payment.provider === 'husky'
+      ? calculateNameSimilarity(decl.description, payerName)
+      : 0;
+  const sim = Math.max(takerSim, descSim >= 0.2 ? 0.5 : 0);
 
   // 2. Exact or FX-tolerant amount match
   // Compare decl.amountCents against payment.amountCents (BRL to BRL match!).
   // Also check if payment.foreignAmountCents matches decl.amountCents as a fallback.
+  let isExactAmountMatch = false;
   if (hasKnownDeclAmount && payment.amountCents != null) {
     const isPrimaryMatch = decl.amountCents === payment.amountCents;
     const isForeignMatch =
@@ -164,6 +181,7 @@ export function calculateMatchScore(
       decl.amountCents === payment.foreignAmountCents;
 
     if (isPrimaryMatch || isForeignMatch) {
+      isExactAmountMatch = true;
       score += 60;
       reasons.push('amount_match');
       if (payment.provider === 'husky' && isPrimaryMatch) {
@@ -173,15 +191,20 @@ export function calculateMatchScore(
       const diffRatio =
         Math.abs(decl.amountCents! - payment.amountCents) /
         Math.max(decl.amountCents!, payment.amountCents);
-      if (diffRatio <= 0.03) {
-        score += 55;
-        reasons.push('amount_match');
-      } else if (diffRatio <= 0.08) {
-        score += 45;
-        reasons.push('amount_match');
-      } else if (diffRatio <= 0.15) {
-        score += 35;
-        reasons.push('amount_match');
+      const isDateWithinTolerance = diffDays === null || diffDays <= 65;
+      const isNameCompatible = !hasBothNames || sim > 0;
+
+      if (isDateWithinTolerance && isNameCompatible) {
+        if (diffRatio <= 0.03) {
+          score += 55;
+          reasons.push('amount_match');
+        } else if (diffRatio <= 0.08) {
+          score += 45;
+          reasons.push('amount_match');
+        } else if (diffRatio <= 0.15) {
+          score += 35;
+          reasons.push('amount_match');
+        }
       }
     }
   }
@@ -195,16 +218,6 @@ export function calculateMatchScore(
   }
 
   // 4. Name similarity (+40 if sim >= 0.8 or >= 0.5, +25 if sim >= 0.3)
-  const takerName = decl.takerName?.trim();
-  const payerName = payment.payerName?.trim();
-  const hasBothNames = Boolean(takerName && payerName);
-  const takerSim = calculateNameSimilarity(takerName, payerName);
-  const descSim =
-    payment.provider === 'husky'
-      ? calculateNameSimilarity(decl.description, payerName)
-      : 0;
-  const sim = Math.max(takerSim, descSim >= 0.2 ? 0.5 : 0);
-
   if (sim >= 0.5) {
     score += 40;
     reasons.push('name_similarity');
@@ -221,11 +234,7 @@ export function calculateMatchScore(
   }
 
   // 5. Optional low-priority tie-breaker: date proximity (max +5, no penalty for distant dates)
-  const declDate = parseBrDate(decl.date);
-  const payDate = payment.paymentDate ? parseBrDate(payment.paymentDate) : null;
-  if (declDate && payDate) {
-    const diffMs = Math.abs(declDate.getTime() - payDate.getTime());
-    const diffDays = Math.round(diffMs / (1000 * 60 * 60 * 24));
+  if (diffDays !== null) {
     if (diffDays === 0) {
       score += 5;
       reasons.push('date_proximity');
@@ -244,8 +253,11 @@ export function calculateMatchScore(
     }
   }
 
+  const maxAllowedScore =
+    hasKnownDeclAmount && payment.amountCents != null && !isExactAmountMatch ? 94 : 100;
+
   return {
-    score: Math.max(0, Math.min(100, score)),
+    score: Math.max(0, Math.min(maxAllowedScore, score)),
     isExactMatch: false,
     reasons,
   };
@@ -368,8 +380,13 @@ export function findBestMatchCandidates(
     }
   }
 
-  // 3. Sort all qualifying pairs by descending score, ascending amountDiff, ascending diffDays
+  // 3. Sort all qualifying pairs by exact amount match (when score >= 85), descending score, ascending amountDiff, ascending diffDays
   allPairs.sort((a, b) => {
+    const aExactAmt = a.amountDiff === 0 ? 1 : 0;
+    const bExactAmt = b.amountDiff === 0 ? 1 : 0;
+    if (aExactAmt !== bExactAmt && a.score >= 85 && b.score >= 85) {
+      return bExactAmt - aExactAmt;
+    }
     if (b.score !== a.score) return b.score - a.score;
     if (a.amountDiff !== b.amountDiff) return a.amountDiff - b.amountDiff;
     return a.diffDays - b.diffDays;

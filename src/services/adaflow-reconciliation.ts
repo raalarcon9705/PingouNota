@@ -18,6 +18,7 @@ import {
   _resetSyncStateForTesting,
 } from './adaflow-sync-state';
 import { findBestMatchCandidates } from './adaflow-matching-engine';
+import { extractPaymentReferenceId } from '../parsers/adaflow-parser';
 import {
   fetchAdaflowDeclarations,
   type AdaflowReconciledDeclaration,
@@ -800,6 +801,50 @@ export async function reconcileAdaflowDeclarations(
 
     if (uniqueUnmatchedNotes.length > 0) {
       const allPayments = await dbInstance.payments.toArray();
+      const notesById = new Map<number, { amountCents?: number }>();
+      for (const decl of uniqueDeclarations) {
+        if (decl.amountCents != null && decl.amountCents > 0) {
+          notesById.set(decl.adaflowNfseId, decl);
+        }
+      }
+      for (const note of uniqueUnmatchedNotes) {
+        if (note.amountCents != null && note.amountCents > 0) {
+          notesById.set(note.adaflowNfseId, note);
+        }
+      }
+
+      for (const p of allPayments) {
+        if (
+          p.linkedAdaflowId != null &&
+          p.reconciliationMethod === 'user_approved_suggestion'
+        ) {
+          const linkedNote = notesById.get(p.linkedAdaflowId);
+          if (
+            linkedNote &&
+            linkedNote.amountCents &&
+            linkedNote.amountCents > 0 &&
+            p.amountCents
+          ) {
+            const isExactAmt =
+              p.amountCents === linkedNote.amountCents ||
+              p.foreignAmountCents === linkedNote.amountCents;
+            const diffRatio =
+              Math.abs(linkedNote.amountCents - p.amountCents) /
+              Math.max(linkedNote.amountCents, p.amountCents);
+            if (!isExactAmt && diffRatio > 0.001) {
+              p.declarationState = 'nao_declarado';
+              p.manualDeclaredAt = null;
+              delete p.linkedNfseNumber;
+              delete p.linkedAdaflowId;
+              delete p.reconciliationMethod;
+              delete p.reconciledAt;
+              delete p.matchScore;
+              await dbInstance.payments.put(p);
+            }
+          }
+        }
+      }
+
       const remainingUnmatchedNotes: typeof uniqueUnmatchedNotes = [];
 
       for (const note of uniqueUnmatchedNotes) {
@@ -816,7 +861,7 @@ export async function reconcileAdaflowDeclarations(
           const refId =
             alreadyLinkedPayment.sourcePaymentId || alreadyLinkedPayment.recordKey;
           const detailItem: ReconciliationAuditRecord['details'][number] = {
-            asaasPaymentId: refId,
+            asaasPaymentId: note.asaasPaymentId || '',
             paymentReferenceId: refId,
             provider: alreadyLinkedPayment.provider,
             nfseNumber: note.nfseNumber,
@@ -839,8 +884,15 @@ export async function reconcileAdaflowDeclarations(
           (p) =>
             p.linkedAdaflowId == null &&
             p.linkedNfseNumber == null &&
-            p.declarationState !== 'marcado_localmente' &&
-            p.declarationState !== 'emitida_adaflow',
+            p.declarationState !== 'emitida_adaflow' &&
+            (p.declarationState !== 'marcado_localmente' ||
+              (p.reconciliationMethod == null &&
+                remainingUnmatchedNotes.some(
+                  (n) =>
+                    n.amountCents != null &&
+                    n.amountCents > 0 &&
+                    n.amountCents === p.amountCents,
+                ))),
         );
 
         const noteDecls: AdaflowReconciledDeclaration[] = remainingUnmatchedNotes.map((n) => {
@@ -874,6 +926,8 @@ export async function reconcileAdaflowDeclarations(
             candidate.matchScore >= 85
           ) {
             const payment = candidate.suggestedPayment;
+            const wasAlreadyMarkedLocally =
+              payment.declarationState === 'marcado_localmente';
             payment.declarationState = 'marcado_localmente';
             payment.manualDeclaredAt = note.date
               ? normalizeDateIso(note.date)
@@ -886,14 +940,18 @@ export async function reconcileAdaflowDeclarations(
             await dbInstance.payments.put(payment);
 
             matchedCount++;
-            updatedCount++;
+            if (wasAlreadyMarkedLocally) {
+              alreadyDeclaredCount++;
+            } else {
+              updatedCount++;
+            }
             const refId = payment.sourcePaymentId || payment.recordKey;
             const providerLabel = payment.provider === 'husky' ? 'Husky' : 'Asaas';
             console.info(
               `[PingouNota:Reconciliação] ✅ Auto-conciliada Nota ${note.nfseNumber || note.adaflowNfseId} -> ${providerLabel} ${refId} (${candidate.matchScore}% Match)`,
             );
             const detailItem: ReconciliationAuditRecord['details'][number] = {
-              asaasPaymentId: refId,
+              asaasPaymentId: note.asaasPaymentId || '',
               paymentReferenceId: refId,
               provider: payment.provider,
               nfseNumber: note.nfseNumber,
@@ -901,7 +959,7 @@ export async function reconcileAdaflowDeclarations(
               date: note.date,
               amountCents: note.amountCents,
               description: note.description,
-              status: 'updated',
+              status: wasAlreadyMarkedLocally ? 'already_declared' : 'updated',
               requiresManualAction: false,
             };
             if (note.takerName) detailItem.takerName = note.takerName;
@@ -957,6 +1015,111 @@ export async function reconcileAdaflowDeclarations(
     declarationsFound: totalDeclarationsFound,
     audit,
   };
+}
+
+/**
+ * Self-heals stale mismatched user_approved_suggestion links in IndexedDB
+ * using the cached last_reconciliation_audit without needing an active Adaflow re-scrape.
+ */
+export async function healStaleReconciliationFromAudit(
+  dbInstance: PingouNotaDB = db,
+): Promise<boolean> {
+  const audit = await getLastReconciliationAudit();
+  if (!audit || !audit.details || audit.details.length === 0) {
+    return false;
+  }
+
+  const allHaveKnownAmount = audit.details.every(
+    (d) => d.amountCents != null && d.amountCents > 0,
+  );
+  if (!allHaveKnownAmount) {
+    return false;
+  }
+
+  const allPayments = await dbInstance.payments.toArray();
+  const notesById = new Map<number, ReconciliationAuditRecord['details'][number]>();
+  for (const d of audit.details) {
+    if (!notesById.has(d.adaflowNfseId)) {
+      notesById.set(d.adaflowNfseId, d);
+    }
+  }
+
+  const hasStaleMismatchedLink = allPayments.some((p) => {
+    if (p.linkedAdaflowId == null || p.reconciliationMethod !== 'user_approved_suggestion') {
+      return false;
+    }
+    const note = notesById.get(p.linkedAdaflowId);
+    if (!note || !note.amountCents || note.amountCents <= 0 || !p.amountCents) {
+      return false;
+    }
+    const isExactAmt =
+      p.amountCents === note.amountCents || p.foreignAmountCents === note.amountCents;
+    const diffRatio =
+      Math.abs(note.amountCents - p.amountCents) /
+      Math.max(note.amountCents, p.amountCents);
+    return !isExactAmt && diffRatio > 0.001;
+  });
+
+  if (!hasStaleMismatchedLink) {
+    return false;
+  }
+
+  const declarations: AdaflowReconciledDeclaration[] = [];
+  const unmatchedNotes: Array<{
+    adaflowNfseId: number;
+    nfseNumber?: string;
+    takerName?: string;
+    date?: string;
+    amountCents?: number;
+    asaasPaymentId?: string | null;
+    description?: string;
+    requiresManualAction?: boolean;
+    reason?: string;
+  }> = [];
+
+  for (const d of notesById.values()) {
+    const linkedPayment = allPayments.find((p) => p.linkedAdaflowId === d.adaflowNfseId);
+    const extractedId = extractPaymentReferenceId(d.description);
+    const isExplicitlyLinked =
+      linkedPayment &&
+      (linkedPayment.reconciliationMethod === 'exact_id' ||
+        linkedPayment.reconciliationMethod === 'manual_link');
+
+    if (isExplicitlyLinked || extractedId) {
+      const refId = extractedId || d.paymentReferenceId || d.asaasPaymentId;
+      declarations.push({
+        asaasPaymentId: refId,
+        paymentReferenceId: refId,
+        adaflowNfseId: d.adaflowNfseId,
+        nfseNumber: d.nfseNumber,
+        date: d.date,
+        amountCents: d.amountCents,
+        description: d.description,
+        takerName: d.takerName,
+      });
+    } else {
+      unmatchedNotes.push({
+        adaflowNfseId: d.adaflowNfseId,
+        nfseNumber: d.nfseNumber,
+        takerName: d.takerName,
+        date: d.date,
+        amountCents: d.amountCents,
+        asaasPaymentId: null,
+        description: d.description,
+        requiresManualAction: d.requiresManualAction,
+        reason: d.reason,
+      });
+    }
+  }
+
+  await reconcileAdaflowDeclarations(
+    declarations,
+    dbInstance,
+    undefined,
+    undefined,
+    unmatchedNotes,
+  );
+  return true;
 }
 
 export interface LinkPaymentToNfseParams {
